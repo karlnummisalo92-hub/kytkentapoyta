@@ -76,7 +76,7 @@ async function projectDir(p) {
 }
 
 // AGENTS.md is written again only when nobody has changed the version that an older app wrote
-const OLD_AGENTS = [1515135335];
+const OLD_AGENTS = [1515135335, 628312398];
 
 async function writeAll() {
   if (busy) { again = true; return; }

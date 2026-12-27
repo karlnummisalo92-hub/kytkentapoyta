@@ -19,6 +19,16 @@ Puhelimella tehdyt muutokset tulevat kansioon, kun sovellus on auki tietokoneell
 
 Kun "Mitä laitteen pitää tehdä" -kenttä on auki, osan tai pinnin napautus lisää sen nimen tekstiin, esimerkiksi `[LED 2]` tai `[Arduino Uno: 13]`. Kentän alla on painikkeet yleisille sanoille, levyn pinneille ja pinnien asetuksille. Nimet muuttuvat tekstissä, kun osa nimetään uudelleen.
 
+## Koodi ja simulointi
+
+Projektissa voi olla Arduino-koodi ("Projektin tiedot" → "Koodi"). Tekoäly voi lähettää sen suunnitelman mukana, tai sen voi liittää itse. Play-nappi ajaa koodin piirretyllä kytkennällä:
+
+- Ledit, RGB-ledit ja LED-nauhat syttyvät, servo kääntyy, moottori pyörii, rele vetää ja LCD näyttää tekstin. Painiketta painetaan napauttamalla sitä. Säätimille ja antureille on liukusäätimet.
+- Alareunan aikajana kulkee ajan mukana ja näyttää, mitä koodiriviä ajetaan. Vetämällä sitä taaksepäin näkee, mitä viimeisten 20 sekunnin aikana tapahtui. Nopeutta voi muuttaa.
+- Simulaattori varoittaa esimerkiksi ledistä ilman vastusta, liian suuresta virrasta ja kytkemättömästä pinnistä.
+
+Simulaattori toimii ilman verkkoa. Se ymmärtää yleisimmän Arduino-kielen ja kirjastot Servo, Adafruit NeoPixel, FastLED (yleiset toiminnot), LiquidCrystal_I2C, DHT, OneWire/DallasTemperature ja NewPing. Se ei ymmärrä luokkia, Wi-Fiä, Bluetoothia eikä muita kirjastoja, ja se ajaa vain yhden levyn koodin. Osat ovat yksinkertaistettuja, joten tarkista laite aina myös oikeilla osilla.
+
 ## Suunnitelma tekoälyltä sovellukseen
 
 - **Suoraan Firebasen kautta:** projektivalikko → "Yhdistä Claudeen" → "Kopioi yhteysteksti". Liitä teksti keskusteluun. Tekoäly lukee projektien suunnitelmat ja lähettää omansa, ja sovellus kysyy, otetaanko se käyttöön. Tämä toimii puhelimellakin. Tekoäly tarvitsee pääsyn osoitteeseen `firestore.googleapis.com`. Yhteystekstillä pääsee vain suunnitelmiin, ja sen voi mitätöidä painikkeella "Katkaise yhteys".
@@ -59,6 +69,7 @@ Projektivalikossa on "Vie tiedostoon" ja "Tuo tiedostosta". Tiedostossa ovat kai
 - `js/editor.js` piirtoalusta, `js/app.js` muu käyttöliittymä
 - `js/write.js` tekstin kirjoitus napauttamalla, `js/tags.js` osien nimet tekstissä
 - `js/design.js` tekoälyn suunnitelman luku ja osien sijoittelu
+- `js/cpp.js` Arduino-koodin tulkinta, `js/circuit.js` kytkennän jännitteet ja virrat, `js/sim.js` simuloitu levy ja kirjastot, `js/simview.js` simulointi näytöllä ja aikajana
 - `js/plan.js` kansioon tallennettavat tekstit, `js/folder.js` kansioon kirjoitus
 - `js/store.js` projektit laitteella ja kahden version yhdistäminen, `js/sync.js` Firebase, `js/link.js` yhteys tekoälyyn Firebasen kautta, `js/transfer.js` tiedostosiirto ja jakaminen
 - `sw.js` toiminta ilman verkkoa ja päivittyminen: nosta versionumeroa jokaisessa julkaisussa

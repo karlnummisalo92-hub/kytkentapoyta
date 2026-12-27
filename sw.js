@@ -1,8 +1,8 @@
 // Online: always the newest files. Offline: the saved copy.
 // Raise the number in every published change: an app that is already open notices a new version from it.
-const CACHE = "kytkentapoyta-v5";
+const CACHE = "kytkentapoyta-v6";
 const FILES = ["./", "index.html", "style.css", "manifest.json", "icons/icon-192.png", "icons/icon-512.png",
-  ...["app", "config", "describe", "design", "editor", "folder", "link", "parts", "plan", "store", "sync", "tags", "transfer", "write"].map(n => `js/${n}.js`)];
+  ...["app", "circuit", "config", "cpp", "describe", "design", "editor", "folder", "link", "parts", "plan", "sim", "simview", "store", "sync", "tags", "transfer", "write"].map(n => `js/${n}.js`)];
 
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES))); self.skipWaiting(); });
 self.addEventListener("activate", e => {

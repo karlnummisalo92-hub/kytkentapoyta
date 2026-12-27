@@ -65,7 +65,8 @@ export function canon(p) {
   return JSON.stringify({
     id: p.id, name: p.name, folder: p.folder, goal: p.goal || "", created: p.created, m: p.m,
     parts: p.parts.map(x => ({ id: x.id, type: x.type, x: Math.round(x.x), y: Math.round(x.y), label: x.label, value: x.value || "", note: x.note || "", ...(x.type === "custom" ? { pins: x.pins || [] } : {}) })),
-    wires: p.wires.map(w => ({ id: w.id, a: { p: w.a.p, pin: w.a.pin }, b: { p: w.b.p, pin: w.b.pin }, color: w.color }))
+    wires: p.wires.map(w => ({ id: w.id, a: { p: w.a.p, pin: w.a.pin }, b: { p: w.b.p, pin: w.b.pin }, color: w.color })),
+    ...(p.code ? { code: p.code } : {})
   });
 }
 
@@ -94,5 +95,5 @@ export function merge(base, local, remote) {
   const pick = k => { const lc = l[k] !== b[k], rc = r[k] !== b[k]; return lc && (!rc || preferLocal) ? l[k] : r[k]; };
   const parts = mergeList(b.parts, l.parts, r.parts, preferLocal), ids = new Set(parts.map(p => p.id));
   const wires = mergeList(b.wires, l.wires, r.wires, preferLocal).filter(w => ids.has(w.a.p) && ids.has(w.b.p));
-  return { ...r, name: pick("name"), goal: pick("goal"), m: Math.max(l.m, r.m), parts, wires };
+  return { ...r, name: pick("name"), goal: pick("goal"), code: pick("code"), m: Math.max(l.m, r.m), parts, wires };
 }

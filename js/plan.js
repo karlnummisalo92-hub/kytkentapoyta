@@ -103,6 +103,8 @@ export function planMarkdown(p, folder, now = Date.now()) {
   }
   add("", "## Connections", "");
   if (connections.length) connections.forEach(g => add("- " + g.map(at).join(" = "))); else add("none");
+  add("", "## Code", "");
+  if (p.code) { const fence = "`".repeat(Math.max(3, ...(p.code.match(/`+/g) || []).map(s => s.length + 1))); add("The Arduino code that is now in the app. It can be older than the plan above.", "", fence + "cpp", p.code.trimEnd(), fence); } else add("none");
   add("", "## Missing information", "");
   if (missing.length) add("The app found these gaps. Ask the user about them before writing code.", "", ...missing.map(m => "- " + m));
   else add("The app found no gaps. It checks only whether information is present, not whether the wiring is electrically correct.");
@@ -114,7 +116,7 @@ export function planJson(p, folder) {
   return JSON.stringify({
     format: "arduino-project-plan", format_version: 1,
     about: "Same content as plan.md, for programs. 'connections' lists electrical points: all pins in one inner list are joined to each other. 'code' is what to write in Arduino code for a board pin, or null. In 'goal', [part name] points to a part and [part name: pin name] to a pin.",
-    id: p.id, name: p.name, last_changed: iso(p.m), sketch: sketchPath(folder), goal: p.goal || "",
+    id: p.id, name: p.name, last_changed: iso(p.m), sketch: sketchPath(folder), goal: p.goal || "", code: p.code || "",
     parts: parts.map(({ ask, board, ...x }) => x), connections, missing_information: missing
   }, null, 2) + "\n";
 }
@@ -134,7 +136,7 @@ Each subfolder that contains a \`plan.md\` is one project.
 
 | Path | Content | Who writes it |
 |---|---|---|
-| \`<project>/plan.md\` | Goal, parts, pins and connections. Explains its own notation. | The app. Never edit it: the app overwrites it. |
+| \`<project>/plan.md\` | Goal, parts, pins, connections and the code that is in the app. Explains its own notation. | The app. Never edit it: the app overwrites it. |
 | \`<project>/plan.json\` | The same content for programs. | The app. Never edit it. |
 | \`DESIGN.md\` | How to give the app a new plan or a changed plan. | The app. Never edit it. |
 | \`to-app/<project>.json\` | A plan that you made for the app. | You. The app reads it and asks the user whether to use it. |
@@ -155,6 +157,7 @@ If \`plan.md\` and \`plan.json\` differ, follow \`plan.md\`. If the user has not
 4. When the plan is clear, write the code to the path given in \`plan.md\`.
 5. Compile it with \`arduino-cli\`, if that is installed, using the board identifier (FQBN) from \`plan.md\`. Fix the errors. If you could not compile it, say so.
 6. Ask for permission before you upload code to a board.
+7. Offer to send the code to the app as well (see \`DESIGN.md\`, "code"). The user can then simulate it on the screen before building anything.
 
 ## Designing in the app for the user
 

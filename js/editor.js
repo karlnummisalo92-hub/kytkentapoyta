@@ -15,6 +15,8 @@ let pending = null;                 // a pin waiting for its other end
 let drag = null;                    // what the finger or mouse is doing now
 let undo = [], redo = [], last = null, shown = null;
 let picker = null, idle = "";        // while the user writes, a tap gives the part or pin to picker instead of selecting it
+let play = null;                    // while the program runs: play(part, "down" | "up" | "tap"); nothing can be edited
+const held = new Map();             // finger -> the part it presses
 let refit = false, refitTimer = null; // show everything again when the surface changes size
 let notify = () => {};
 export const onSelect = f => { notify = f; };
@@ -242,6 +244,18 @@ export function setPicker(f) {
   markPending();
 }
 
+// ---- while the simulation runs ----
+let tipTimer = null;
+const tipOff = () => { if (play) { idle = ""; say(""); } };
+export function setPlay(f, text = "") {
+  play = f; pending = null; held.clear(); sel.kind = sel.id = null; idle = text;
+  refit = true; clearTimeout(refitTimer);
+  refitTimer = setTimeout(() => { refit = false; }, 1000);
+  clearTimeout(tipTimer);
+  tipTimer = setTimeout(tipOff, 3500); // the tip covers the drawing on a small screen
+  render(); notify();
+}
+
 function pickAt(cx, cy, reach) {
   const w = toWorld(cx, cy), q = nearestPin(cx, cy, reach), at = q && pinPos(q);
   // on a board the pin is what one usually means; on a small part a pin needs an exact tap, so that the part itself is easy to hit
@@ -262,6 +276,8 @@ svg.addEventListener("pointerdown", e => {
   if (e.button > 1) return;
   if (!picker) document.activeElement?.blur?.();
   svg.setPointerCapture(e.pointerId);
+  const pressed = play && partAt(e.clientX, e.clientY);
+  if (pressed && play(pressed, "down")) { tipOff(); return held.set(e.pointerId, pressed); }
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (pointers.size === 2) {
     if (drag?.mode === "move" && drag.moved) { Object.assign(drag.part, drag.from); moveDrawn(drag.part); }
@@ -274,14 +290,15 @@ svg.addEventListener("pointerdown", e => {
   const base = { x: e.clientX, y: e.clientY, moved: false, touch: e.pointerType !== "mouse" };
   const pin = e.button === 0 && nearestPin(e.clientX, e.clientY, base.touch ? 16 : 9);
   const part = !pin && e.button === 0 && partAt(e.clientX, e.clientY);
-  if (pin) drag = { ...base, mode: "wire", pin };
+  if (play) drag = { ...base, mode: "pan", vx: view.x, vy: view.y };
+  else if (pin) drag = { ...base, mode: "wire", pin };
   else if (part) drag = { ...base, mode: "move", part, from: { x: part.x, y: part.y } };
   else drag = { ...base, mode: "pan", vx: view.x, vy: view.y };
 });
 
 svg.addEventListener("pointermove", e => {
   if (!pointers.has(e.pointerId)) {
-    if (e.pointerType === "mouse") { const q = nearestPin(e.clientX, e.clientY, 9); dot("snap", q && pinPos(q)); say(q ? (pending ? `${nameOf(pending)} → ${nameOf(q)}` : nameOf(q)) : pending ? `${nameOf(pending)} → valitse toinen pinni` : ""); }
+    if (e.pointerType === "mouse" && !play) { const q = nearestPin(e.clientX, e.clientY, 9); dot("snap", q && pinPos(q)); say(q ? (pending ? `${nameOf(pending)} → ${nameOf(q)}` : nameOf(q)) : pending ? `${nameOf(pending)} → valitse toinen pinni` : ""); }
     return;
   }
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -309,12 +326,14 @@ svg.addEventListener("pointermove", e => {
 });
 
 function up(e) {
+  if (held.has(e.pointerId)) { play?.(held.get(e.pointerId), "up"); held.delete(e.pointerId); return; }
   if (!pointers.delete(e.pointerId)) return;
   if (pinch) { if (!pointers.size) pinch = null; return; }
   const d = drag;
   drag = null;
   if (!d) return;
   if (e.type === "pointercancel") { if (d.mode === "move") Object.assign(d.part, d.from); return render(); }
+  if (play) { const x = !d.moved && partAt(e.clientX, e.clientY); if (x) play(x, "tap"); return; }
   if (picker && !d.moved) return pickAt(e.clientX, e.clientY, d.touch ? 16 : 9);
   if (d.mode === "wire") {
     document.getElementById("rubber").removeAttribute("d");
@@ -339,7 +358,7 @@ svg.addEventListener("pointercancel", up);
 svg.addEventListener("wheel", e => { e.preventDefault(); zoomAt(e.clientX, e.clientY, Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015))); }, { passive: false });
 
 addEventListener("keydown", e => {
-  if (/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName) || document.querySelector("dialog[open]")) return;
+  if (play || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName) || document.querySelector("dialog[open]")) return;
   const k = e.key.toLowerCase(), cmd = e.ctrlKey || e.metaKey;
   if (cmd && (k === "y" || (k === "z" && e.shiftKey))) { e.preventDefault(); redoStep(); }
   else if (cmd && k === "z") { e.preventDefault(); undoStep(); }

@@ -8,6 +8,7 @@ import { linkTick, linkStatus, onLink, onInbox, connect, disconnect, linkText, w
 import { app, saveFile, sharePlan, readFile, importProjects } from "./transfer.js";
 import { partNames, retag } from "./tags.js";
 import { drawChips, isWriting, onWrite, stopWriting } from "./write.js";
+import { startSim, stopSim, isSimulating, onSimEnd } from "./simview.js";
 import { initSync, signIn, signOut, syncChanged, syncStatus, onSync, configured } from "./sync.js";
 
 const $ = id => document.getElementById(id);
@@ -120,7 +121,7 @@ function drawAll(why) {
   const g = $("goal"), text = p?.goal || "";
   if (g.value !== text) { const at = g.selectionStart, live = g === document.activeElement; g.value = text; if (live) g.setSelectionRange(at, at); }
   drawChips();
-  drawWires(p);
+  drawWires(p); drawCode(p);
   if (!$("selected").contains(document.activeElement) || why !== "edit") drawSelection();
   else if (sel.kind === "part") $("selname").textContent = p.parts.find(x => x.id === sel.id)?.label || "";
 }
@@ -129,13 +130,41 @@ onChange(why => { drawAll(why); folderChanged(); if (why === "edit" || why === "
 $("undo").onclick = undoStep; $("redo").onclick = redoStep;
 $("zin").onclick = () => zoomMiddle(1.25); $("zout").onclick = () => zoomMiddle(0.8); $("zfit").onclick = fit;
 
+// ---- code ----
+function drawCode(p) {
+  const code = p?.code || "", box = $("codeText"), n = code.trim() ? code.trimEnd().split("\n").length : 0;
+  $("codeState").textContent = n ? `${n} riviä.` : "Projektissa ei ole vielä koodia. Pyydä Claudea kirjoittamaan se tai liitä se itse.";
+  $("codeOpen").textContent = n ? "Avaa koodi" : "Lisää koodi";
+  if (box.value !== code && box !== document.activeElement) box.value = code;
+}
+function openCode(text = "", line = 0, bad = false) {
+  $("codeInfo").textContent = text; $("codeInfo").classList.toggle("bad", bad);
+  if (!$("codeDlg").open) $("codeDlg").showModal();
+  const box = $("codeText"), rows = box.value.split("\n");
+  if (!line || line > rows.length) return;
+  const from = rows.slice(0, line - 1).join("\n").length + (line > 1 ? 1 : 0);
+  box.focus(); box.setSelectionRange(from, from + rows[line - 1].length);
+  box.scrollTop = (line - 4) * parseFloat(getComputedStyle(box).lineHeight); box.scrollLeft = 0;
+}
+$("codeText").addEventListener("input", () => { const p = current(); if (p) { p.code = $("codeText").value; touch(p); } });
+$("codeOpen").onclick = () => openCode();
+$("codeCopy").onclick = async () => { try { await navigator.clipboard.writeText($("codeText").value); $("codeInfo").textContent = "Koodi kopioitu."; } catch (e) { $("codeInfo").textContent = "Kopiointi ei onnistunut: " + e.message; } $("codeInfo").classList.remove("bad"); };
+function simulate() {
+  if (!current()?.code?.trim()) return openCode("Projektissa ei ole vielä koodia. Pyydä Claudea kirjoittamaan se tai liitä se tähän.");
+  sheet(null); stopWriting(); toast("");
+  try { startSim(); $("codeDlg").close(); } catch (e) { openCode(e.message, e.line, true); }
+}
+$("simStart").onclick = $("codeRun").onclick = simulate;
+$("simEdit").onclick = () => { const line = stopSim(); openCode("", line); };
+onSimEnd(toast);
+
 // ---- projects ----
 function drawProjects() {
   $("projList").innerHTML = list().map(p => `<li><button data-p="${p.id}" aria-current="${p.id === store.current}"><b>${esc(p.name)}</b><small>${p.parts.length} osaa, ${p.wires.length} johtoa</small></button><button data-rm="${p.id}" aria-label="Poista ${esc(p.name)}">Poista</button></li>`).join("");
   $("rename").value = current()?.name || "";
 }
 // the user is in the middle of something that a new window or a reload would interrupt
-const busy = () => isWriting() || !!document.querySelector("dialog[open]") || /^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName);
+const busy = () => isWriting() || isSimulating() || !!document.querySelector("dialog[open]") || /^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName);
 $("proj").onclick = () => { drawVersion(); drawProjects(); $("projDlg").showModal(); };
 $("projList").addEventListener("click", e => {
   const b = e.target.closest("button");
@@ -178,7 +207,7 @@ function checkDesign() {
   design = null;
   if (raw) try {
     design = readDesign(raw); old = sameName(design);
-    info = `${design.name}: ${design.parts.length} osaa, ${design.wires} johtoa.` + (old ? " Samanniminen projekti on jo olemassa. Päivitys korvaa sen osat, johdot ja kuvauksen. Osien paikat säilyvät." : "");
+    info = `${design.name}: ${design.parts.length} osaa, ${design.wires} johtoa${design.code ? " ja koodi" : ""}.` + (old ? ` Samanniminen projekti on jo olemassa. Päivitys korvaa sen osat, johdot${design.code ? ", kuvauksen ja koodin" : " ja kuvauksen"}. Osien paikat säilyvät.` : "");
   } catch (e) { info = e.message; bad = true; }
   $("designInfo").textContent = info; $("designInfo").classList.toggle("bad", bad);
   $("designNew").hidden = !design; $("designUpdate").hidden = !old;
@@ -200,9 +229,9 @@ function useDesign(into) {
     create(name);
     if (starter) delete store.projects[starter.id];
   }
-  const before = current().goal;
+  const rest = () => JSON.stringify([current().goal, current().code]), before = rest();
   commit(p => build(p, design, autoColor)); // one step, so that undo takes the parts and wires back
-  if (current().goal !== before) touch(current());
+  if (rest() !== before) touch(current());
   $("designDlg").close();
   select(null); fit();
   taken($("designText").value);
@@ -280,7 +309,7 @@ addEventListener("resize", () => { if (innerWidth !== width) { width = innerWidt
 // Android's back button: closes what is open; false = nothing to close
 window.appBack = () => {
   const d = document.querySelector("dialog[open]");
-  if (d) d.close(); else if (isWriting()) stopWriting(); else if (document.body.dataset.sheet) sheet(null); else if (sel.kind) select(null); else return false;
+  if (d) d.close(); else if (isSimulating()) stopSim(); else if (isWriting()) stopWriting(); else if (document.body.dataset.sheet) sheet(null); else if (sel.kind) select(null); else return false;
   return true;
 };
 

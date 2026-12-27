@@ -46,7 +46,7 @@ function clean(p) {
   const byId = new Map(parts.map(x => [x.id, x])), end = e => e && byId.has(e.p) && pinOf(byId.get(e.p), e.pin) ? { p: e.p, pin: e.pin } : null;
   const wires = p.wires.filter(w => w && okId(w.id) && end(w.a) && end(w.b)).map(w => ({ id: w.id, a: end(w.a), b: end(w.b), color: /^#[0-9a-f]{6}$/i.test(w.color) ? w.color : "#1c7ed6" }));
   const name = str(p.name, 60).trim() || "Tuotu projekti";
-  return { id: p.id, name, folder: slug(str(p.folder, 40) || name), goal: str(p.goal, 20000), created: num(p.created), m: num(p.m), parts, wires };
+  return { id: p.id, name, folder: slug(str(p.folder, 40) || name), goal: str(p.goal, 20000), created: num(p.created), m: num(p.m), parts, wires, code: str(p.code, 60000) };
 }
 
 export function readFile(text) {

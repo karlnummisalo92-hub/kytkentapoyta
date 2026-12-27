@@ -62,3 +62,11 @@ export const infoOf = p => INFO[p.type] || CUSTOM;
 // meaning of a pin, or "" when only the name is known
 export const meaningOf = (p, label) => infoOf(p).pins?.[label] || (p.type === "custom" ? "" : COMMON[label] || (infoOf(p).code?.(label) !== undefined ? "input/output" : ""));
 export const codeOf = (p, label) => infoOf(p).code?.(label);
+// the number of a board pin in the running program; analog inputs of the Uno and the Nano come after the digital pins
+export function gpioOf(p, label) {
+  const c = codeOf(p, label);
+  if (c === undefined) return undefined;
+  if (/^\d+$/.test(c)) return Number(c);
+  if (p.type === "d1mini") return c === "A0" ? 17 : D1_GPIO[c];
+  return c === "SDA" ? 18 : c === "SCL" ? 19 : 14 + Number(c.slice(1));
+}

@@ -33,6 +33,7 @@
   <p id="folderMsg" hidden></p>
   <div id="selbar" hidden><b id="selname"></b><button id="selEdit">Tiedot</button><button id="selDel">Poista</button></div>
   <div id="tools">
+    <button id="simStart" aria-label="Simuloi"><svg viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z"/></svg><span>Simuloi</span></button>
     <button id="undo" aria-label="Kumoa"><svg viewBox="0 0 24 24"><path d="M9 7L4 12l5 5M4 12h10a6 6 0 0 1 0 12" transform="translate(0 -3)"/></svg></button>
     <button id="redo" aria-label="Tee uudelleen"><svg viewBox="0 0 24 24"><path d="M15 7l5 5-5 5M20 12H10a6 6 0 0 0 0 12" transform="translate(0 -3)"/></svg></button>
     <button id="zout" aria-label="Loitonna"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
@@ -52,11 +53,35 @@
     <div id="chips"></div>
     <button id="share" class="wide">Jaa suunnitelma tekoälylle</button>
   </section>
+  <section id="codeBox">
+    <h2>Koodi</h2>
+    <p id="codeState" class="muted"></p>
+    <button id="codeOpen" class="wide">Avaa koodi</button>
+  </section>
   <section>
     <h2>Johdot <span id="wireCount"></span></h2>
     <ul id="wires"></ul>
   </section>
+  <section id="simSide">
+    <ul id="simWarn" role="status"></ul>
+    <div id="simCtl"></div>
+    <h2>Koodi <button id="simEdit">Muokkaa</button></h2>
+    <pre id="simCode" tabindex="0" aria-label="Koodi"></pre>
+    <div id="simSerial"><h2>Sarjamonitori</h2><pre id="simOut" tabindex="0" aria-label="Ohjelman tulostus"></pre><form id="simSend" hidden><input id="simIn" aria-label="Lähetä ohjelmalle" placeholder="Lähetä ohjelmalle"><button>Lähetä</button></form></div>
+  </section>
 </aside>
+
+<section id="simbar" aria-label="Simulointi">
+  <div>
+    <button id="simPlay" class="main"><svg viewBox="0 0 24 24"><path/></svg></button>
+    <button id="simAgain" aria-label="Aloita alusta"><svg viewBox="0 0 24 24"><path d="M5 5v5h5M5.5 10a7.5 7.5 0 1 1-1 5"/></svg></button>
+    <output id="simLine"></output>
+    <span id="simTime"></span>
+    <select id="simSpeed" aria-label="Nopeus"><option value="0.1">0,1×</option><option value="0.5">0,5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="5">5×</option><option value="10">10×</option></select>
+    <button id="simStop">Lopeta</button>
+  </div>
+  <div id="track"><canvas id="simTrack"></canvas><input id="simSlide" type="range" step="0.01" aria-label="Aikajana"></div>
+</section>
 
 <nav>
   <button data-open="palette" aria-expanded="false">Lisää osa</button>
@@ -94,6 +119,14 @@
   <div class="row two"><button id="designPaste">Liitä leikepöydältä</button><button id="designGuide">Kopioi ohje tekoälylle</button></div>
   <p id="designInfo" role="status"></p>
   <div class="row two"><button id="designNew" class="main" hidden>Lisää uutena projektina</button><button id="designUpdate" class="main" hidden>Päivitä projekti</button></div>
+  <form method="dialog"><button>Sulje</button></form>
+</dialog>
+
+<dialog id="codeDlg">
+  <h2>Koodi</h2>
+  <p id="codeInfo" role="status"></p>
+  <textarea id="codeText" rows="18" wrap="off" maxlength="60000" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" aria-label="Arduino-koodi"></textarea>
+  <div class="row"><button id="codeCopy">Kopioi koodi</button><button id="codeRun" class="main">Simuloi</button></div>
   <form method="dialog"><button>Sulje</button></form>
 </dialog>
 

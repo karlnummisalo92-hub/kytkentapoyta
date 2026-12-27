@@ -24,7 +24,7 @@ function findPin(x, name) {
   return null;
 }
 
-// Returns { name, goal, parts, nets, wires } or throws an Error that lists everything that is wrong.
+// Returns { name, goal, code, parts, nets, wires } or throws an Error that lists everything that is wrong.
 export function readDesign(raw) {
   const d = parse(String(raw)), wrong = [];
   if (d.format !== FORMAT || !Array.isArray(d.parts)) throw new Error("Tämä ei ole Kytkentäpöydän suunnitelma.");
@@ -56,7 +56,7 @@ export function readDesign(raw) {
   }
   if (wrong.length) throw new Error(wrong.slice(0, 12).join("\n"));
   nets = nets.map(n => [...n.values()]).filter(n => n.length > 1);
-  return { name: flat(text(d.name, 60)) || "Clauden suunnitelma", goal: typeof d.goal === "string" ? d.goal.slice(0, 20000) : "", parts, nets, wires: nets.reduce((s, n) => s + n.length - 1, 0) };
+  return { name: flat(text(d.name, 60)) || "Clauden suunnitelma", goal: typeof d.goal === "string" ? d.goal.slice(0, 20000) : "", code: typeof d.code === "string" ? d.code.slice(0, 60000).trim() : "", parts, nets, wires: nets.reduce((s, n) => s + n.length - 1, 0) };
 }
 
 // Puts the design into project p. Parts that keep their name and type keep their place, and also what the design does not mention.
@@ -73,6 +73,7 @@ export function build(p, d, colorOf) {
   p.wires = [];
   for (const net of nets) join(p, net, oldWires, colorOf);
   p.goal = d.goal || p.goal;
+  if (d.code) p.code = d.code + "\n";
 }
 
 // Joins the pins of one net with the shortest wires. The user's own wires stay when they are inside the net.
@@ -177,7 +178,8 @@ Give the text as one JSON code block:
     ["Vastus 1: 2", "LED 1: A"],
     ["Arduino Uno: 2", "Painike: 1"],
     ["Arduino Uno: GND", "LED 1: K", "Painike: 2"]
-  ]
+  ],
+  "code": "const byte LED_1 = 8;\\nconst byte PAINIKE = 2;\\n\\nvoid setup() {\\n  pinMode(LED_1, OUTPUT);\\n  pinMode(PAINIKE, INPUT_PULLUP);\\n}\\n\\nvoid loop() {\\n  digitalWrite(LED_1, digitalRead(PAINIKE) == LOW);\\n}\\n"
 }
 \`\`\`
 
@@ -190,7 +192,19 @@ Give the text as one JSON code block:
 - A part that is not in the table: \`"type": "custom"\` and \`"pins": ["VCC", "GND", "OUT"]\` with the texts printed on the part, at most 12 characters each. Use the exact model as the name.
 - "connections": each inner list is one electrical point. All pins in it are joined to each other. Write a pin as \`part name: pin name\`, with a pin name from the table. \`GND_2\` is the second pin marked GND.
 - Include everything that the real circuit needs, for example series resistors, a common ground and a separate power supply for motors and LED strips.
+- "code": the Arduino code of the project as one JSON string, with \`\\n\` for a line break. Optional: without it, the code that is in the app stays as it is. Send new code whenever a changed plan needs it.
 - Do not give positions. The app places the parts.
+
+## Code that the app can simulate
+
+The app runs the code on the screen with the wiring of the plan: LEDs light up, the user presses the buttons, and a timeline shows which line is running. The simulator understands:
+
+- one board: \`uno\`, \`nano\`, \`esp32\` or \`d1mini\`
+- functions, arrays, \`struct\`, \`enum\`, \`String\`, char arrays, references, \`#define\` and \`#if\`
+- Arduino's functions for pins, time, random numbers, mathematics, \`Serial\`, \`tone\`, \`pulseIn\` and \`attachInterrupt\`
+- the libraries Servo, ESP32Servo, Adafruit_NeoPixel, FastLED (common functions), LiquidCrystal_I2C, DHT, OneWire with DallasTemperature, and NewPing
+
+It does not understand \`class\`, templates, \`new\`, processor registers such as \`PORTB\`, Wi-Fi, Bluetooth, EEPROM or other libraries. When the project needs one of them, write the code normally and tell the user that the simulator cannot run it.
 
 ## Part types
 
