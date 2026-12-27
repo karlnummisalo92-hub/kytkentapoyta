@@ -80,6 +80,7 @@ export function build(p, d, colorOf) {
 function join(p, net, oldWires, colorOf) {
   const index = e => net.findIndex(n => n.p === e.p && n.pin === e.pin), group = net.map((e, i) => i);
   const merge = (i, j) => { const from = group[j], to = group[i]; group.forEach((g, k) => { if (g === from) group[k] = to; }); };
+  net.forEach((e, j) => { const x = p.parts.find(q => q.id === e.p); if (defOf(x).joined) merge(net.findIndex(n => n.p === e.p && pinOf(x, n.pin).label === pinOf(x, e.pin).label), j); }); // no wire where the part itself joins the pins
   for (const w of oldWires) { const i = index(w.a), j = index(w.b); if (i >= 0 && j >= 0) { p.wires.push(w); merge(i, j); } }
   const at = net.map(e => { const x = p.parts.find(q => q.id === e.p), q = pinOf(x, e.pin); return [x.x + q.x, x.y + q.y]; });
   const pairs = net.flatMap((_, i) => net.slice(i + 1).map((_, k) => [i, i + 1 + k])).map(([i, j]) => [Math.hypot(at[i][0] - at[j][0], at[i][1] - at[j][1]), i, j]).sort((a, b) => a[0] - b[0]);
@@ -154,7 +155,10 @@ function place(p) {
 }
 
 // ---- what the AI is told ----
-const row = ([type, d]) => `| \`${type}\` | ${infoOf({ type }).en} | ${d.pins.map(q => `\`${q.id}\``).join(" ")} |`;
+const row = ([type, d]) => {
+  const pins = d.pins.map(q => `\`${q.id}\``), n = d.pins.filter(q => /^\d+a$/.test(q.id)).length;
+  return `| \`${type}\` | ${infoOf({ type }).en} | ${d.grid ? `\`1a\` to \`${n}a\`, \`1f\` to \`${n}f\`${n > 20 ? ", rails `+a` `-a` `+f` `-f`" : ""}` : pins.join(" ")} |`;
+};
 
 export const DESIGN_MD = `# How to send a plan to the drawing app
 
@@ -191,6 +195,7 @@ Give the text as one JSON code block:
 - "parts": every name is unique. "type" is one from the table below. "value" (size, colour, model, number of LEDs) and "task" (what the part does) are optional.
 - A part that is not in the table: \`"type": "custom"\` and \`"pins": ["VCC", "GND", "OUT"]\` with the texts printed on the part, at most 12 characters each. Use the exact model as the name.
 - "connections": each inner list is one electrical point. All pins in it are joined to each other. Write a pin as \`part name: pin name\`, with a pin name from the table. \`GND_2\` is the second pin marked GND.
+- Use a breadboard or an I2C hub only when the user asks for one or when it makes the real wiring clearly easier. They join their pins of the same name inside: do not write that as a connection.
 - Include everything that the real circuit needs, for example series resistors, a common ground and a separate power supply for motors and LED strips.
 - "code": the Arduino code of the project as one JSON string, with \`\\n\` for a line break. Optional: without it, the code that is in the app stays as it is. Send new code whenever a changed plan needs it.
 - Do not give positions. The app places the parts.
@@ -199,10 +204,11 @@ Give the text as one JSON code block:
 
 The app runs the code on the screen with the wiring of the plan: LEDs light up, the user presses the buttons, and a timeline shows which line is running. The simulator understands:
 
-- one board: \`uno\`, \`nano\`, \`esp32\` or \`d1mini\`
+- one board of the table below, but not a "custom" one
 - functions, arrays, \`struct\`, \`enum\`, \`String\`, char arrays, references, \`#define\` and \`#if\`
 - Arduino's functions for pins, time, random numbers, mathematics, \`Serial\`, \`tone\`, \`pulseIn\` and \`attachInterrupt\`
-- the libraries Servo, ESP32Servo, Adafruit_NeoPixel, FastLED (common functions), LiquidCrystal_I2C, DHT, OneWire with DallasTemperature, and NewPing
+- the libraries Servo, ESP32Servo, Adafruit_NeoPixel, FastLED (common functions), LiquidCrystal_I2C, DHT, OneWire with DallasTemperature, NewPing, TM1637Display, TM1637TinyDisplay and TM1637TinyDisplay6, LedControl (MAX7219), Keypad, IRremote, AccelStepper (with a STEP and DIR driver) and RTClib (DS3231)
+- not OLED and TFT displays, radios and I2C sensors: with them the simulator can run the rest of the circuit only if the code does not use their library
 
 It does not understand \`class\`, templates, \`new\`, processor registers such as \`PORTB\`, Wi-Fi, Bluetooth, EEPROM or other libraries. When the project needs one of them, write the code normally and tell the user that the simulator cannot run it.
 
@@ -210,5 +216,5 @@ It does not understand \`class\`, templates, \`new\`, processor registers such a
 
 | Type | What it is | Pins |
 |---|---|---|
-${Object.entries(LIBRARY).filter(([, d]) => !d.bus).map(row).join("\n")}
+${Object.entries(LIBRARY).filter(([, d]) => !d.bus && !d.hidden).map(row).join("\n")}
 `;

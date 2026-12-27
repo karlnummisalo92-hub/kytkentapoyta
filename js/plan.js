@@ -23,6 +23,11 @@ export function describe(p) {
   const join = (a, b) => parent.set(find(a), find(b));
   for (const x of p.parts) if (defOf(x).bus) defOf(x).pins.forEach(q => join(key(x.id, q.id), key(x.id, defOf(x).pins[0].id)));
   for (const w of p.wires) join(key(w.a.p, w.a.pin), key(w.b.p, w.b.pin));
+  // some parts, such as an I2C hub, join their pins of the same name: tell it of the pins that have a wire
+  for (const x of real) if (defOf(x).joined) {
+    const first = new Map();
+    for (const q of defOf(x).pins) if (parent.has(key(x.id, q.id))) first.has(q.label) ? join(key(x.id, q.id), key(x.id, first.get(q.label))) : first.set(q.label, q.id);
+  }
   const groups = new Map();
   for (const x of real) for (const q of defOf(x).pins) {
     const k = key(x.id, q.id);
@@ -39,7 +44,7 @@ export function describe(p) {
       const net = connections.find(g => g.some(e => e.part === name && e.pin === q.id));
       return { pin: q.id, meaning: meaningOf(x, pinOf(x, q.id).label), code: codeOf(x, q.label) ?? null, connected_to: net ? net.filter(e => !(e.part === name && e.pin === q.id)) : [] };
     });
-    return { name, type: info.en, ask: info.ask, board: !!info.fqbn, fqbn: info.fqbn || null, logic_level: info.logic || null, value: flat(x.value), task: String(x.note || "").trim(), pins };
+    return { name, type: info.en, ask: info.ask, board: !!info.fqbn, fqbn: info.fqbn || null, logic_level: info.logic || null, reserved: info.busy || null, grid: !!defOf(x).grid, value: flat(x.value), task: String(x.note || "").trim(), pins };
   });
 
   const missing = [], boards = parts.filter(x => x.board);
@@ -47,7 +52,7 @@ export function describe(p) {
   if (!boards.length) missing.push("There is no microcontroller board in the plan.");
   if (boards.length > 1) missing.push(`There are ${boards.length} microcontroller boards. The plan does not say which code runs on which board, unless the goal or a task says so.`);
   for (const x of parts) {
-    if (!x.pins.some(q => q.connected_to.length)) missing.push(`"${x.name}" has no connections.`);
+    if (!x.grid && !x.pins.some(q => q.connected_to.length)) missing.push(`"${x.name}" has no connections.`);
     if (x.ask && !x.value) missing.push(`"${x.name}" has no value or model. Needed: ${x.ask}.`);
   }
   const { known, unknown } = findTags(p.goal, names.values()), told = new Set();
@@ -79,8 +84,8 @@ export function planMarkdown(p, folder, now = Date.now()) {
     "- A pin is always written as part name + pin name. The pin name is the text printed on the part. It is not always the number used in code; for boards, the column \"In code\" gives that.",
     "- In the goal, a name in square brackets points to one part or pin of this plan: `[part name]` is a part, `[part name: pin name]` is a pin. The app adds these when the user taps a part. Words such as OUTPUT, INPUT, INPUT_PULLUP, HIGH, LOW, PWM, analogRead, RISING and FALLING in the goal have their Arduino meaning.",
     "- A pin name ending in `_2`, `_3` and so on is the second, third and so on pin with the same printed name on that part. Example: `GND_2` is the second pin marked GND.",
-    "- \"Connections\" lists every electrical connection. Each line is one electrical point: all pins on the line are joined directly to each other by wire. Two pins that are not on the same line are not joined.",
-    "- A part does not join its own pins. Example: the two ends of a resistor are always on different lines.",
+    "- \"Connections\" lists every electrical connection. Each line is one electrical point: all pins on the line are joined directly to each other by wire (or inside a part, see the next point). Two pins that are not on the same line are not joined.",
+    "- A part does not join its own pins. Example: the two ends of a resistor are always on different lines. The exceptions are LED strips and panels, displays with MAX7219 chips, stepper driver modules, voltage converters with two ground pins, I2C hubs and breadboards: they join their pins that have the same printed name, for example `GND` and `GND_2`, and those pins are then on the same line.",
     "- \"none\" means that the user left the field empty. Do not guess its content.", "",
     "## Goal", "", "What the device must do, in the user's words:", "", flat(p.goal) ? quote(p.goal) : "none", "",
     "## Parts", "");
@@ -92,14 +97,14 @@ export function planMarkdown(p, folder, now = Date.now()) {
     const used = b.pins.filter(q => q.connected_to.length);
     add("", `## Board: ${b.name}`, "", `- Type: ${b.type}`, `- Logic level of the pins: ${b.logic_level}`, `- Board identifier (FQBN) for arduino-cli: \`${b.fqbn}\``, "");
     if (used.length) {
-      add("Pins in use. All other pins of this board are free.", "", "| Pin | In code | Meaning | Joined to |", "|---|---|---|---|");
+      add(b.reserved ? `Pins in use by the wires. ${b.reserved} All other pins of this board are free.` : "Pins in use. All other pins of this board are free.", "", "| Pin | In code | Meaning | Joined to |", "|---|---|---|---|");
       used.forEach(q => add(`| \`${q.pin}\` | ${q.code ? `\`${q.code}\`` : "not a code pin"} | ${cell(q.meaning) || "-"} | ${q.connected_to.map(e => at(e).replace(/\|/g, "\\|")).join(", ")} |`));
-    } else add("No pins are in use.");
+    } else add("No pins are in use by the wires." + (b.reserved ? " " + b.reserved : ""));
   }
   const others = parts.filter(x => !x.board);
   if (others.length) {
     add("", "## Pins of the other parts", "", "| Part name | Pin | Meaning | Connected |", "|---|---|---|---|");
-    others.forEach(x => x.pins.forEach(q => add(`| ${cell(x.name)} | \`${cell(q.pin)}\` | ${cell(q.meaning) || "known only from the pin name"} | ${q.connected_to.length ? "yes" : "no"} |`)));
+    others.forEach(x => x.pins.filter(q => !x.grid || q.connected_to.length).forEach(q => add(`| ${cell(x.name)} | \`${cell(q.pin)}\` | ${cell(q.meaning) || "known only from the pin name"} | ${q.connected_to.length ? "yes" : "no"} |`)));
   }
   add("", "## Connections", "");
   if (connections.length) connections.forEach(g => add("- " + g.map(at).join(" = "))); else add("none");
@@ -117,7 +122,7 @@ export function planJson(p, folder) {
     format: "arduino-project-plan", format_version: 1,
     about: "Same content as plan.md, for programs. 'connections' lists electrical points: all pins in one inner list are joined to each other. 'code' is what to write in Arduino code for a board pin, or null. In 'goal', [part name] points to a part and [part name: pin name] to a pin.",
     id: p.id, name: p.name, last_changed: iso(p.m), sketch: sketchPath(folder), goal: p.goal || "", code: p.code || "",
-    parts: parts.map(({ ask, board, ...x }) => x), connections, missing_information: missing
+    parts: parts.map(({ ask, board, grid, ...x }) => grid ? { ...x, pins: x.pins.filter(q => q.connected_to.length) } : x), connections, missing_information: missing
   }, null, 2) + "\n";
 }
 

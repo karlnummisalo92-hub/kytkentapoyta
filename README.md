@@ -23,11 +23,11 @@ Kun "Mitä laitteen pitää tehdä" -kenttä on auki, osan tai pinnin napautus l
 
 Projektissa voi olla Arduino-koodi ("Projektin tiedot" → "Koodi"). Tekoäly voi lähettää sen suunnitelman mukana, tai sen voi liittää itse. Play-nappi ajaa koodin piirretyllä kytkennällä:
 
-- Ledit, RGB-ledit ja LED-nauhat syttyvät, servo kääntyy, moottori pyörii, rele vetää ja LCD näyttää tekstin. Painiketta painetaan napauttamalla sitä. Säätimille ja antureille on liukusäätimet.
+- Ledit, RGB-ledit, LED-nauhat ja LED-paneelit syttyvät, servo ja askelmoottori kääntyvät, moottori pyörii, rele vetää ja LCD-, TM1637- ja MAX7219-näytöt toimivat. Painiketta, näppäimistöä ja kaukosäädintä painetaan napauttamalla. Säätimille ja antureille on liukusäätimet.
 - Alareunan aikajana kulkee ajan mukana ja näyttää, mitä koodiriviä ajetaan. Vetämällä sitä taaksepäin näkee, mitä viimeisten 20 sekunnin aikana tapahtui. Nopeutta voi muuttaa.
 - Simulaattori varoittaa esimerkiksi ledistä ilman vastusta, liian suuresta virrasta ja kytkemättömästä pinnistä.
 
-Simulaattori toimii ilman verkkoa. Se ymmärtää yleisimmän Arduino-kielen ja kirjastot Servo, Adafruit NeoPixel, FastLED (yleiset toiminnot), LiquidCrystal_I2C, DHT, OneWire/DallasTemperature ja NewPing. Se ei ymmärrä luokkia, Wi-Fiä, Bluetoothia eikä muita kirjastoja, ja se ajaa vain yhden levyn koodin. Osat ovat yksinkertaistettuja, joten tarkista laite aina myös oikeilla osilla.
+Simulaattori toimii ilman verkkoa. Se ymmärtää yleisimmän Arduino-kielen ja kirjastot Servo, Adafruit NeoPixel, FastLED (yleiset toiminnot), LiquidCrystal_I2C, DHT, OneWire/DallasTemperature, NewPing, TM1637Display, TM1637TinyDisplay(6), LedControl, Keypad, IRremote, AccelStepper ja RTClib. Se ei ymmärrä luokkia, Wi-Fiä, Bluetoothia eikä muita kirjastoja, joten esimerkiksi OLED- ja TFT-näyttöjä, radioita ja I2C-antureita ei voi vielä simuloida, ja se ajaa vain yhden levyn koodin. Osat ovat yksinkertaistettuja, joten tarkista laite aina myös oikeilla osilla.
 
 ## Suunnitelma tekoälyltä sovellukseen
 

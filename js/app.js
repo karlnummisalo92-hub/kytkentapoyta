@@ -16,11 +16,14 @@ const clock = t => new Date(t).toLocaleTimeString("fi-FI", { hour: "2-digit", mi
 
 // ---- part list ----
 function thumb(d) { return `<svg viewBox="-16 -10 ${d.w + 32} ${d.h + 20}" aria-hidden="true">${partSvg(d)}</svg>`; }
+// places where a long name may be cut
+const JOINTS = /(moottori|jännite|jännitteen|kosketus|kytkentä|kosteus|dioksidi|laatu|virta|liikenne|säädin|ääni|infrapuna)(?=[a-zäö]{4})/gi;
+const soft = name => name.replace(JOINTS, "$1&shy;").replace(/\//g, "/<wbr>");
 function drawPalette() {
   const q = $("search").value.trim().toLowerCase();
   const html = CATEGORIES.map(c => {
-    const items = Object.entries(LIBRARY).filter(([, d]) => d.cat === c && (!q || (d.name + " " + c).toLowerCase().includes(q)));
-    return items.length ? `<h3>${esc(c)}</h3><div class="grid">${items.map(([k, d]) => `<button class="tile" data-type="${k}">${thumb(d)}<span>${esc(d.name).replace(/\//g, "/<wbr>")}</span></button>`).join("")}</div>` : "";
+    const items = Object.entries(LIBRARY).filter(([, d]) => d.cat === c && !d.hidden && (!q || (d.name + " " + c).toLowerCase().includes(q)));
+    return items.length ? `<h3>${esc(c)}</h3><div class="grid">${items.map(([k, d]) => `<button class="tile" data-type="${k}">${thumb(d)}<span>${soft(esc(d.name))}</span></button>`).join("")}</div>` : "";
   }).join("");
   $("parts").innerHTML = html || `<p class="muted">Ei osumia. Voit lisätä osan itse alla olevasta painikkeesta.</p>`;
 }

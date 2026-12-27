@@ -116,6 +116,7 @@ main { grid-area: main; position: relative; overflow: hidden; background: var(--
 #simCtl { display: grid; gap: 10px; } #simCtl > div { display: grid; gap: 6px; padding: 10px; border: 1px solid var(--line); border-radius: 8px; }
 #simCtl .line { grid-template-columns: minmax(0, 1fr) minmax(110px, auto); align-items: center; padding: 6px 6px 6px 10px; }
 #simCtl output { float: right; color: var(--ink); } #simCtl button { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; } #simCtl [data-hold] { touch-action: none; } #simCtl [data-hold]:active, #simCtl [aria-pressed=true] { background: var(--accent); border-color: var(--accent); color: var(--accentink); }
+#simCtl .keys { display: grid; grid-template-columns: repeat(var(--cols, 4), 1fr); gap: 6px; } #simCtl .keys button { min-height: 44px; padding: 0; }
 #simSide h2 { display: flex; align-items: center; justify-content: space-between; } #simEdit { font-weight: 400; font-size: 14px; }
 #simSide pre { position: relative; margin: 0; max-height: 46dvh; overflow: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); padding: 8px 0; font: 13px/1.55 ui-monospace, "Cascadia Mono", Consolas, monospace; tab-size: 2; }
 #simCode { counter-reset: row; } #simCode span { display: block; width: max-content; min-width: 100%; padding-right: 10px; }

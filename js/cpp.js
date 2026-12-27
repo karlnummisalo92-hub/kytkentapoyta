@@ -399,6 +399,7 @@ export function compile(source, board, libs, fns, objects, headers) {
         if (e.v === "true" || e.v === "false") return { c: e.v === "true" ? "1" : "0", t: "bool", lit: +(e.v === "true") };
         if (e.v === "NULL" || e.v === "nullptr") return { c: "0", t: INT, lit: 0 };
         if (consts.has(e.v)) { const n = consts.get(e.v); return { c: String(n), t: Number.isInteger(n) ? (Math.abs(n) > 32767 ? "uint32" : INT) : "float", lit: n }; }
+        if (e.v === "__DATE__" || e.v === "__TIME__") { const d = new Date().toString(); return { c: str(e.v === "__DATE__" ? d.slice(4, 7) + " " + String(Number(d.slice(8, 10))).padStart(2) + d.slice(10, 15) : d.slice(16, 24)), t: "cstr" }; }
         if (overloads(e.v).length) return { c: js(overloads(e.v)[0]), t: "fn" };
         if (objects.has(e.v)) return { c: `$.obj.${e.v}`, t: { l: objects.get(e.v) } };
         fail(`nimeä "${e.v}" ei ole määritelty.`, L);
@@ -525,7 +526,7 @@ export function compile(source, board, libs, fns, objects, headers) {
         if (!v.lv || v.const) fail(`${n} tarvitsee muuttujan.`, L);
         return { c: `(${v.c}=${WRAP[v.t](n === "bitSet" ? set : n === "bitClear" ? clear : `${N(2).c}?${set}:${clear}`)})`, t: v.t };
       }
-      case "F": case "PSTR": count(1); return ex(A[0]);
+      case "F": case "PSTR": case "makeKeymap": count(1); return ex(A[0]);
       case "sprintf": case "snprintf": { const at = n === "sprintf" ? 1 : 2, b = ex(A[0]); if (b.t.a !== "char") fail(`${n} tarvitsee char-taulukon.`, L); return { c: `$.sprintf(${b.c},${at === 2 ? ex(A[1]).c : "1e9"},${A.slice(at).map(arg)})`, t: INT }; }
     }
     const wait = own(fns, "*" + n), ret = wait || own(fns, n);

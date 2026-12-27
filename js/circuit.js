@@ -1,6 +1,6 @@
 // circuit.js - the electric side of the simulator. Works out the voltage of every point and the current of every part from the
 // drawn wires. Parts are simple models: good for seeing whether a circuit works, not for exact measuring.
-import { defOf } from "./parts.js";
+import { defOf, KEYS } from "./parts.js";
 import { infoOf, gpioOf } from "./describe.js";
 
 // ---- reading the user's values ----
@@ -15,6 +15,8 @@ export function ledCount(text, other = 10) {
   const m = dense && long ? number(long[1]) * dense[1] : (s.match(/(\d+)\s*(?:led|kpl|pikse|kolme)/i) || s.match(/(\d+)/))?.[1];
   return Math.min(600, Math.max(1, Math.round(Number(m) || other)));
 }
+const FIXED = { ws2812panel: 256, ws2812disc: 7 };
+export const countOf = x => FIXED[x.type] || ledCount(x.value); // how many LEDs a strip or a panel has
 const COLORS = [[/vihre|green/i, "#2fd65a", 2.1], [/sini|blue/i, "#3d7bff", 3], [/kelta|yellow/i, "#ffd21f", 2], [/valko|white/i, "#ffffff", 3], [/orans|orange/i, "#ff8a1f", 2], [/viole|purple|uv/i, "#a64dff", 3.1]];
 export const ledColor = x => COLORS.find(c => c[0].test(x.value)) || [null, "#ff3b30", 1.9];
 const MOSFET = /MOSFET|IRL|IRF|2N7000|BS170|AO3|FQP|N-?FET/i;
@@ -23,6 +25,25 @@ const MOSFET = /MOSFET|IRL|IRF|2N7000|BS170|AO3|FQP|N-?FET/i;
 const R = (a, b, r, tag) => ({ k: "r", a, b, r, tag });
 const D = (a, b, vf, r, tag) => ({ k: "d", a, b, vf, r, tag, on: false });
 const S = (a, b, v, r, tag) => ({ k: "s", a, b, v, r, tag }); // a is the positive end
+
+const anode = x => /anodi|anode/i.test(x.value);
+const lamps = list => ({ els: ({ n, x }) => list.map(([pin, vf]) => anode(x) ? D(n("COM"), n(pin), vf, 12, pin) : D(n(pin), n("COM"), vf, 12, pin)) });
+const slider = (a, w, b) => ({ els: ({ n, x, s }) => { const r = ohms(x.value, 10000), at = s.turn / 100; return [R(n(a), n(w), Math.max(1, r * (1 - at))), R(n(w), n(b), Math.max(1, r * at))]; } });
+// a voltage converter: gives the voltage it is set to, when the input is high enough
+const converter = (minus, set) => ({
+  think: ({ v, x, m }) => { const u = v("IN+") - v(minus), to = set || volts(x.value, 5); m.out = u < 3.5 ? 0 : Math.round(Math.min(to, u - 0.8) * 20) / 20; },
+  els: ({ n, m }) => [...(minus === "GND" ? [] : [R(n("IN-"), n("OUT-"), 0.01)]), ...(m.out ? [S(n("OUT+"), n(minus === "GND" ? "GND" : "OUT-"), m.out, 0.05, "supply")] : [])]
+});
+// a speed or brightness controller with a knob: here the load gets the average voltage
+const chopper = {
+  think: ({ v, m }) => { const u = v("IN+") - v("IN-"); m.u = u > 2.7 ? Math.round(u * 10) / 10 : 0; },
+  els: ({ n, s, m }) => [R(n("IN+"), n("OUT+"), 0.02), ...(m.u ? [S(n("OUT+"), n("OUT-"), m.u * s.turn / 100, 0.1)] : [])]
+};
+// a stepper driver: only the logic side is a circuit. sim.js turns the motor.
+const stepstick = (supply, logic, ups, downs) => ({ els: ({ n }) => [...ups.map(p => R(n(p), n(logic), 1e5)), ...downs.map(p => R(n(p), n("GND"), 1e5)), R(n(supply), n("GND"), 1e5)] });
+const TMC = stepstick("VM", "VIO", [], ["EN", "MS1", "MS2", "STEP", "DIR"]);
+const display = { on: ["VCC", "GND"], els: ({ n, m }) => m.on ? [R(n("VCC"), n("GND"), 200)] : [] };
+const out = (pin, high, r = 100) => o => S(o.n(pin), o.n("GND"), o.m.on && high(o) ? o.v("VCC") - o.v("GND") : 0, r);
 
 // What each part does. n(pin) = the point where the pin is, v(pin) = its voltage, s = what the user has set, m = what the part itself has decided.
 // els: the elements now. think: called after the voltages are known; changes m, and the circuit is worked out again.
@@ -57,18 +78,50 @@ const PARTS = {
   l298n: {
     think: ({ v, wired, m }) => { const g = v("GND"), u = v("12V") - g, hi = p => v(p) - g > 2; m.u = u > 4 ? Math.round((u - 1.5) * 10) / 10 : 0; m.out = [["ENA", "IN1"], ["ENA", "IN2"], ["ENB", "IN3"], ["ENB", "IN4"]].map(([e, i]) => !m.u || (wired(e) && !hi(e)) ? -1 : +hi(i)); },
     els: ({ n, m }) => [...["ENA", "ENB", "IN1", "IN2", "IN3", "IN4"].map(p => R(n(p), n("GND"), 1e4)), ...(m.out || []).flatMap((o, k) => o < 0 ? [] : [S(n("OUT" + (k + 1)), n("GND"), o ? m.u : 0, 1)])]
-  }
+  },
+
+  ledwired: { els: ({ n, x }) => [D(n("+"), n("-"), ledColor(x)[2], 12, "led")] },
+  streetlamp: { els: ({ n, x }) => [D(n("+"), n("-"), 2.9, /12\s*V/i.test(x.value) ? 600 : 12, "led")] },
+  ledflash: { els: ({ n }) => [D(n("A"), n("K"), 2.2, 12, "led")] },
+  rgbslow: { els: ({ n }) => [D(n("+"), n("-"), 2.5, 600, "led")] },
+  filament: { els: ({ n }) => [D(n("+"), n("-"), 2.7, 3, "led")] },
+  cctstrip: { els: ({ n }) => ["WW", "CW"].map(p => D(n("12V"), n(p), 8, 2, p)) },
+  trafficlight: lamps([["R", 1.9], ["Y", 2], ["G", 2.1]]), railsignal: lamps([["G", 2.1], ["R", 1.9]]),
+  lcd2004: display, pcf8574: display, tm1637: display, tm1637x6: display, max7219: display, max7219matrix: display, ds3231: { on: ["VCC", "GND"], els: () => [] },
+  mq9: { on: ["VCC", "GND"], els: o => [S(o.n("AO"), o.n("GND"), o.m.on ? (o.v("VCC") - o.v("GND")) * (0.06 + 0.0084 * o.s.gas) : 0, 1000), out("DO", q => q.s.gas < 50, 1000)(o), ...(o.m.on ? [R(o.n("VCC"), o.n("GND"), 33)] : [])] },
+  slidepot: slider("VCC", "SIG", "GND"),
+  latch: { els: ({ n, s }) => ["", "_2"].map(k => R(n("COM" + k), n((s.on ? "NO" : "NC") + k), 0.1)) },
+  rocker: { on: ["VCC", "GND"], els: o => [out("SIG", q => q.s.on)(o)] },
+  ttp223: { on: ["VCC", "GND"], els: o => [out("SIG", q => q.s.down)(o)] },
+  ttp226: { on: ["VCC", "GND"], els: o => [1, 2, 3, 4, 5, 6, 7, 8].map(k => out("OUT" + k, q => q.s.key === String(k))(o)) },
+  keypad: { els: ({ n, s }) => { const at = KEYS.keypad.findIndex(k => k[0] === s.key); return at < 0 ? [] : [R(n("R" + (1 + (at >> 2))), n("C" + (1 + at % 4)), 1)]; } },
+  ky022: { on: ["+", "-"], els: ({ n }) => [R(n("S"), n("+"), 1e4)] },
+  pump: { els: ({ n }) => [R(n("+"), n("-"), 8, "i")] },
+  mist: { els: ({ n }) => [R(n("5V"), n("GND"), 15, "i")] },
+  magnet: { on: ["VCC", "GND"], think: ({ v, m }) => { m.pull = m.on && v("SIG") - v("GND") > 2; }, els: ({ n, m }) => [R(n("SIG"), n("GND"), 1e4), ...(m.pull ? [R(n("VCC"), n("GND"), 15)] : [])] },
+  pwmmotor: chopper, pwmdimmer: chopper,
+  a4988: stepstick("VMOT", "VDD", ["SLP"], ["EN", "MS1", "MS2", "MS3", "STEP", "DIR"]), drv8825: stepstick("VMOT", "GND", [], ["EN", "M0", "M1", "M2", "RST", "SLP", "STEP", "DIR"]), tmc2208: TMC, tmc2209: TMC,
+  nema17: { els: ({ n }) => [R(n("A+"), n("A-"), 3), R(n("B+"), n("B-"), 3)] },
+  rfrelay: { on: ["+", "-"], min: 8, els: ({ n, s, m }) => [R(n("COM"), n(m.on && s.on ? "NO" : "NC"), 0.1), ...(m.on ? [R(n("+"), n("-"), 400)] : [])] },
+  mp1584: converter("IN-"), lm2596: converter("IN-"), lm2596d: converter("IN-"), xl4016: converter("IN-"), xhm401: converter("IN-"), buck24: converter("GND", 12),
+  voltmeter: { els: ({ n }) => [R(n("+"), n("-"), 2000)] },
+  vameter: { els: ({ n }) => [R(n("ohut-pun"), n("ohut-mus"), 2000), R(n("ohut-mus"), n("paksu-mus"), 0.01), R(n("ohut-kel"), n("paksu-mus"), 1e6), R(n("paksu-pun"), n("paksu-mus"), 0.02, "i")] },
+  i2chub: { els: () => [] }
 };
-const STRIP = { ws2812: "5V", ws2811: "12V", ws2813: "5V", ws2815: "12V", sk6812: "5V" };
-for (const [t, p] of Object.entries(STRIP)) PARTS[t] = { strip: p, on: [p, "GND"], els: ({ n, v, s }) => s.amps ? [R(n(p), n("GND"), Math.max(1, (p === "5V" ? 5 : 12) / s.amps))] : [] };
+PARTS.irremote = PARTS.ky022; PARTS.nema17b = PARTS.nema17;
+const STRIP = { ws2812: "5V", ws2812panel: "5V", ws2812disc: "5V", ws2811: "12V", ws2813: "5V", ws2815: "12V", sk6812: "5V" };
+for (const [t, p] of Object.entries(STRIP)) PARTS[t] = { strip: p, on: [p, "GND"], min: p === "12V" ? 8 : 0, els: ({ n, v, s }) => s.amps ? [R(n(p), n("GND"), Math.max(1, (p === "5V" ? 5 : 12) / s.amps))] : [] };
 export const isStrip = x => x.type in STRIP;
 
-// what the user can change while the simulation runs: [name in s, label, smallest, largest, start, unit]
+// what the user can change while the simulation runs: [name in s, label, smallest, largest, start, unit]. When the largest is 1, it is a switch: [..., text when on, text when off]
 export const CONTROLS = {
   pot: [["turn", "Asento", 0, 100, 50, "%"]], ldr: [["light", "Valoisuus", 0, 100, 60, "%"]], soil: [["wet", "Kosteus", 0, 100, 40, "%"]],
   hcsr04: [["cm", "Etäisyys", 2, 400, 50, "cm"]], dht: [["temp", "Lämpötila", -20, 60, 21, "°C"], ["hum", "Ilmankosteus", 0, 100, 45, "%"]], ds18b20: [["temp", "Lämpötila", -40, 100, 21, "°C"]],
-  joystick: [["x", "Vaaka", 0, 100, 50, "%"], ["y", "Pysty", 0, 100, 50, "%"]], pir: [["move", "Liikettä", 0, 1, 0, ""]]
+  joystick: [["x", "Vaaka", 0, 100, 50, "%"], ["y", "Pysty", 0, 100, 50, "%"]], pir: [["move", "Liikettä", 0, 1, 0, "liikettä", "ei liikettä"]],
+  slidepot: [["turn", "Asento", 0, 100, 50, "%"]], mq9: [["gas", "Kaasua", 0, 100, 5, "%"]], pwmmotor: [["turn", "Nopeus", 0, 100, 50, "%"]], pwmdimmer: [["turn", "Kirkkaus", 0, 100, 50, "%"]],
+  latch: [["on", "Painettu pohjaan", 0, 1, 0, "pohjassa", "ylhäällä"]], rocker: [["on", "Päällä", 0, 1, 0, "päällä", "pois"]], rfrelay: [["on", "Kaukosäädin", 0, 1, 0, "vetää", "lepää"]]
 };
+export const isSwitch = x => CONTROLS[x.type]?.[0][3] === 1 && x.type !== "pir"; // a tap on the drawing turns it
 
 export class Circuit {
   constructor(p) {
@@ -78,14 +131,16 @@ export class Circuit {
     for (const x of p.parts) {
       const pins = defOf(x).pins, same = (a, b) => { const q = pins.filter(k => k.label === a || k.label === b); q.slice(1).forEach(k => join(key(x.id, q[0].id), key(x.id, k.id))); };
       if (defOf(x).bus) pins.forEach(q => join(key(x.id, q.id), key(x.id, pins[0].id)));
-      if (defOf(x).board || isStrip(x)) for (const l of new Set(pins.map(q => q.label))) same(l, l);
+      if (defOf(x).board || defOf(x).joined) for (const l of new Set(pins.map(q => q.label))) same(l, l);
       if (x.type === "uno") { same("SDA", "A4"); same("SCL", "A5"); same("5V", "IOREF"); }
+      if (x.type === "cncshield") { same("GND", "-"); for (const a of "XYZ") same(a + "-", a + "+"); if (pins.some(q => /^A[12][AB]$/.test(q.label) && wired.has(key(x.id, q.id)))) { same("SpnEn", "A.STEP"); same("SpnDir", "A.DIR"); } } // the jumpers are in place when there is a motor
     }
     this.boards = p.parts.filter(x => defOf(x).board);
     this.board = this.boards[0];
     const index = new Map(), node = (x, pin) => { const k = find(key(x.id, pin)); if (!index.has(k)) index.set(k, index.size); return index.get(k); };
+    this.node = node;
     this.ground = this.board ? node(this.board, "GND") : 0;
-    this.parts = p.parts.filter(x => !defOf(x).bus && !defOf(x).board).map(x => {
+    this.parts = p.parts.filter(x => !defOf(x).bus && !defOf(x).grid && !defOf(x).board).map(x => {
       const kind = PARTS[x.type], s = Object.fromEntries((CONTROLS[x.type] || []).map(c => [c[0], c[4]]));
       const o = { x, kind, s, m: {}, n: pin => node(x, pin), v: pin => this.volt[node(x, pin)] || 0, wired: pin => wired.has(key(x.id, pin)) };
       defOf(x).pins.forEach(q => o.n(q.id));
@@ -96,7 +151,8 @@ export class Circuit {
     this.fixed = [];
     if (this.board) {
       const b = this.board, n = l => node(b, l), has = l => defOf(b).pins.some(q => q.id === l);
-      for (const q of defOf(b).pins) { const g = gpioOf(b, q.label); if (g !== undefined) this.gpio.set(g, node(b, q.id)); }
+      for (const q of defOf(b).pins) { const g = gpioOf(b, q.label); if (g !== undefined && !this.gpio.has(g)) this.gpio.set(g, node(b, q.id)); }
+      defOf(b).pins.forEach(q => node(b, q.id));
       const five = has("5V") ? "5V" : "VIN";
       this.five = n(five);
       this.fixed.push(S(n(five), this.ground, 5, 0.2, "board:5V"));
@@ -120,7 +176,7 @@ export class Circuit {
       for (const o of this.parts) {
         if (!o.kind) continue;
         const before = JSON.stringify(o.m);
-        if (o.kind.on) o.m.on = o.v(o.kind.on[0]) - o.v(o.kind.on[1]) > (o.kind.strip === "12V" ? 8 : 2.7);
+        if (o.kind.on) o.m.on = o.v(o.kind.on[0]) - o.v(o.kind.on[1]) > (o.kind.min || 2.7);
         o.kind.think?.(o);
         if (JSON.stringify(o.m) !== before) changed = true;
       }
@@ -158,5 +214,5 @@ export class Circuit {
     while (queue.length) { const at = queue.shift(); for (const o of this.parts) if (o.x.type === "resistor" && ohms(o.x.value, 1000) <= 1000) for (const [a, b] of [["1", "2"], ["2", "1"]]) if (o.n(a) === at && !seen.has(o.n(b)) && o.n(b) !== this.ground) { seen.add(o.n(b)); queue.push(o.n(b)); } }
     return seen;
   }
-  on(node, type, pin) { const r = this.reach(node); return this.parts.filter(o => (typeof type === "function" ? type(o.x) : o.x.type === type) && [].concat(pin).some(q => r.has(o.n(q)))); }
+  on(node, type, pin) { const r = this.reach(node); return this.parts.filter(o => (typeof type === "function" ? type(o.x) : [].concat(type).includes(o.x.type)) && [].concat(pin).some(q => r.has(o.n(q)))); }
 }

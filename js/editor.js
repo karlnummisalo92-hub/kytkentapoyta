@@ -15,7 +15,7 @@ let pending = null;                 // a pin waiting for its other end
 let drag = null;                    // what the finger or mouse is doing now
 let undo = [], redo = [], last = null, shown = null;
 let picker = null, idle = "";        // while the user writes, a tap gives the part or pin to picker instead of selecting it
-let play = null;                    // while the program runs: play(part, "down" | "up" | "tap"); nothing can be edited
+let play = null;                    // while the program runs: play(part, "down" | "up" | "tap", place in the part); nothing can be edited
 const held = new Map();             // finger -> the part it presses
 let refit = false, refitTimer = null; // show everything again when the surface changes size
 let notify = () => {};
@@ -277,7 +277,8 @@ svg.addEventListener("pointerdown", e => {
   if (!picker) document.activeElement?.blur?.();
   svg.setPointerCapture(e.pointerId);
   const pressed = play && partAt(e.clientX, e.clientY);
-  if (pressed && play(pressed, "down")) { tipOff(); return held.set(e.pointerId, pressed); }
+  const inPart = x => { const w = toWorld(e.clientX, e.clientY); return { x: w.x - x.x, y: w.y - x.y }; };
+  if (pressed && play(pressed, "down", inPart(pressed))) { tipOff(); return held.set(e.pointerId, pressed); }
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (pointers.size === 2) {
     if (drag?.mode === "move" && drag.moved) { Object.assign(drag.part, drag.from); moveDrawn(drag.part); }

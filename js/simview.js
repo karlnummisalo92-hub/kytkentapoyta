@@ -1,8 +1,8 @@
 // simview.js - the simulation on the screen: runs the program in real time, draws what the parts do, and moves the timeline.
 import { Sim } from "./sim.js";
-import { CONTROLS, ledColor, isStrip, ledCount } from "./circuit.js";
+import { CONTROLS, ledColor, isStrip, isSwitch, countOf } from "./circuit.js";
 import { current, onChange } from "./store.js";
-import { defOf } from "./parts.js";
+import { defOf, KEYS, DIGITS, digit, discAt } from "./parts.js";
 import { esc, render, setPlay } from "./editor.js";
 
 const $ = id => document.getElementById(id);
@@ -24,7 +24,7 @@ export function startSim() {
   $("simCode").innerHTML = lines.map(l => `<span>${esc(l) || " "}</span>`).join("");
   $("simOut").textContent = ""; $("simSerial").hidden = $("simSend").hidden = true;
   drawControls();
-  setPlay(touchPart, sim.c.parts.some(o => o.x.type === "button") ? "Paina painiketta napauttamalla sitä." : "");
+  setPlay(touchPart, sim.c.parts.some(o => o.x.type === "button" || (KEYS[o.x.type] && o.x.type !== "ky022")) ? "Paina painiketta napauttamalla sitä." : "");
   mount();
   run.raf = requestAnimationFrame(frame);
 }
@@ -145,29 +145,41 @@ addEventListener("resize", () => { if (run && !run.playing) drawTime(); });
 
 // ---- what the user does to the parts ----
 const live = id => run.sim.c.parts.find(o => o.x.id === id);
-function press(id, down) {
+function press(id, down, key) {
   const o = live(id), { sim, grips } = run;
-  if (down) { grips.set(id, { from: sim.t }); o.s.down = 1; sim.dirty = true; return; }
+  if (down) { grips.set(id, { from: sim.t }); return sim.hold(o, key); }
   const grip = grips.get(id);
   if (!grip) return;
   // even the quickest tap lasts long enough for the program to notice it
-  sim.at(Math.max(sim.t, grip.from + 8e4), () => { if (grips.get(id) === grip) { grips.delete(id); o.s.down = 0; sim.dirty = true; } });
+  sim.at(Math.max(sim.t, grip.from + 8e4), () => { if (grips.get(id) === grip) { grips.delete(id); sim.release(o); } });
 }
-const pressable = x => x.type === "button" || x.type === "joystick";
-function touchPart(x, what) {
-  if (what !== "tap") { if (!pressable(x)) return false; press(x.id, what === "down"); return true; }
+const pressable = x => x.type === "button" || x.type === "joystick" || x.type === "ttp223";
+function flip(o, k) {
+  o.s[k] = o.s[k] ? 0 : 1; run.sim.dirty = true;
+  $("simCtl").querySelector(`[data-ctl="${o.x.id}"] [data-k="${k}"]`)?.setAttribute("aria-pressed", !!o.s[k]);
+  drawInfo(o);
+}
+function touchPart(x, what, at) {
+  if (what === "up") { press(x.id, false); return true; }
+  if (what === "down") {
+    const key = at && KEYS[x.type]?.find(([, kx, ky, w, h]) => at.x >= kx - 2 && at.y >= ky - 2 && at.x <= kx + w + 2 && at.y <= ky + h + 2)?.[0];
+    if (!pressable(x) && !key) return false;
+    press(x.id, true, key);
+    return true;
+  }
+  if (isSwitch(x)) return flip(live(x.id), CONTROLS[x.type][0][0]);
   const row = $("simCtl").querySelector(`[data-ctl="${x.id}"]`); // a tap on a sensor shows its slider
   if (row) { row.scrollIntoView({ block: "nearest", behavior: "smooth" }); row.querySelector("input, button")?.focus({ preventScroll: true }); }
 }
 
 function drawControls() {
   const { sim } = run, number = v => v.toLocaleString("fi-FI");
-  $("simCtl").innerHTML = sim.c.parts.filter(o => CONTROLS[o.x.type] || pressable(o.x)).map(({ x, s }) => {
+  $("simCtl").innerHTML = sim.c.parts.filter(o => CONTROLS[o.x.type] || KEYS[o.x.type] || pressable(o.x)).map(({ x, s }) => {
     const name = esc(sim.names.get(x.id));
     const rows = (CONTROLS[x.type] || []).map(([k, label, min, max, , unit]) => max === 1
       ? `<button data-k="${k}" aria-pressed="false">${label}</button>`
       : `<label>${label} <output>${number(s[k])} ${unit}</output><input type="range" data-k="${k}" data-unit="${unit}" min="${min}" max="${max}" value="${s[k]}"></label>`);
-    return `<div data-ctl="${x.id}"${rows.length + pressable(x) === 1 && !rows[0]?.startsWith("<label") ? ' class="line"' : ""}><b>${name}</b>${rows.join("")}${pressable(x) ? `<button data-hold>Paina</button>` : ""}</div>`;
+    return `<div data-ctl="${x.id}"${rows.length + pressable(x) === 1 && !KEYS[x.type] && !rows[0]?.startsWith("<label") ? ' class="line"' : ""}><b>${name}</b>${rows.join("")}${pressable(x) ? `<button data-hold>Paina</button>` : ""}${KEYS[x.type] ? `<div class="keys"${KEYS[x.type].length === 17 ? ' style="--cols:5"' : ""}>${KEYS[x.type].map(([k]) => `<button data-hold data-key="${k}">${k}</button>`).join("")}</div>` : ""}</div>`;
   }).join("");
 }
 const owner = e => e.target.closest("[data-ctl]")?.dataset.ctl;
@@ -181,13 +193,12 @@ $("simCtl").addEventListener("input", e => {
 $("simCtl").addEventListener("click", e => {
   const o = run && live(owner(e)), k = e.target.closest("button")?.dataset.k;
   if (!o || !k) return;
-  o.s[k] = o.s[k] ? 0 : 1; run.sim.dirty = true;
-  e.target.setAttribute("aria-pressed", !!o.s[k]); drawInfo(o);
+  flip(o, k);
 });
 for (const [type, down] of [["pointerdown", true], ["pointerup", false], ["pointercancel", false], ["keydown", true], ["keyup", false]]) $("simCtl").addEventListener(type, e => {
   if (!run || !e.target.closest("[data-hold]") || e.repeat || (e.key && e.key !== " " && e.key !== "Enter")) return;
   if (type === "pointerdown") e.target.setPointerCapture(e.pointerId);
-  press(owner(e), down);
+  press(owner(e), down, e.target.closest("[data-hold]").dataset.key);
 });
 $("simCtl").addEventListener("contextmenu", e => { if (e.target.closest("[data-hold]")) e.preventDefault(); }); // a long press on a phone
 
@@ -210,23 +221,63 @@ const light = (g, color, glow) => {
   g.querySelectorAll("stop").forEach(s => set(s, { "stop-color": color }));
   set(halo, { opacity: glow }); set(bulb, { fill: color, opacity: 0.22 + 0.78 * glow }); set(core, { opacity: glow * 0.85 });
 };
-const BOARD_LED = { uno: [112, 112], nano: [60, 108], esp32: [70, 130], d1mini: [65, 112] };
+const BOARD_LED = { uno: [112, 112], nano: [60, 108], nanoterm: [110, 108], esp32: [70, 130], esp32term: [110, 130], d1mini: [65, 112] };
+
+const pixels = (g, v) => g.querySelectorAll("[data-n]").forEach(e => { const c = v.colors[e.dataset.n]; set(e, { fill: c && c[0] + c[1] + c[2] > 0.5 ? rgb(c) : DARK }); });
+const all = (g, colors) => g.querySelectorAll("[data-n]").forEach((e, i) => set(e, { fill: colors[i] || DARK }));
+const lines = (type, color) => [DIGITS[type].map(d => digit(...d).map(p => `<path data-n d="${p}" stroke-width="4" stroke-linecap="round"/>`).join("")).join(""), (g, bytes) => g.querySelectorAll("[data-n]").forEach((e, i) => set(e, { stroke: (bytes[i >> 3] || 0) >> (i & 7) & 1 ? color : "#1d2226" }))];
+const mixed = on => [0, 1, 2].map(i => Math.round(on.reduce((s, [c, k]) => s + c[i] * k, 0) / Math.max(1, on.reduce((s, q) => s + q[1], 0))));
+const KNOB = { pot: "40 28", pwmmotor: "80 45" }; // the centre of each knob
 
 // what is drawn over a part, and the function that changes it: [svg, (group, value) => {}]
 function face(x) {
   const d = defOf(x), id = x.id;
-  if (d.board) { const [cx, cy] = BOARD_LED[x.type]; return [lamp(id, cx, cy, 5) + `<text x="${cx + 10}" y="${cy}" dominant-baseline="central" fill="#fff">L</text>`, (g, v) => light(g, "#ffd21f", v.board)]; }
+  if (d.board) { if (!BOARD_LED[x.type]) return null; const [cx, cy] = BOARD_LED[x.type]; return [lamp(id, cx, cy, 5) + `<text x="${cx + 10}" y="${cy}" dominant-baseline="central" fill="#fff">L</text>`, (g, v) => light(g, "#ffd21f", v.board)]; }
   if (x.type === "led") return [lamp(id, 25, 22, 15), (g, v) => light(g, ledColor(x)[1], v.glow)];
   if (x.type === "rgbled") return [lamp(id, 45, 20, 14), (g, v) => { const top = Math.max(...v.rgb); light(g, top ? `rgb(${v.rgb.map(c => Math.round(c / top * 255)).join(" ")})` : "#888", top / 255); }];
+  if (x.type === "ws2812panel" || x.type === "ws2812disc") { // the LEDs are where they are on the real part
+    const at = x.type === "ws2812disc" ? discAt : Array.from({ length: 256 }, (_, i) => { const c = i >> 3, r = i & 7; return [38.5 + c * 10, 54 + (c % 2 ? 7 - r : r) * 10]; }), w = x.type === "ws2812disc" ? 18 : 8;
+    return [at.map(([cx, cy], i) => `<rect data-n="${i}" x="${cx - w / 2}" y="${cy - w / 2}" width="${w}" height="${w}" rx="2"/>`).join(""), pixels];
+  }
   if (isStrip(x)) {
-    const n = ledCount(x.value), row = Math.min(40, n), size = Math.min(10, d.w / row), rows = Math.ceil(n / row), top = -10 - rows * size, mid = d.h / 2;
-    return [`<rect x="-3" y="${top - 3}" width="${row * size + 6}" height="${rows * size + 6}" rx="3" fill="#111517"/>` + Array.from({ length: n }, (_, i) => `<rect data-n="${i}" x="${(i % row * size + 0.5).toFixed(1)}" y="${(top + Math.floor(i / row) * size + 0.5).toFixed(1)}" width="${size - 1}" height="${size - 1}" rx="1"/>`).join("") + [75, 100, 125].map((cx, i) => `<circle data-n="${i}" cx="${cx}" cy="${mid}" r="7"/>`).join(""),
-      (g, v) => g.querySelectorAll("[data-n]").forEach(e => { const c = v.colors[e.dataset.n]; set(e, { fill: c && c[0] + c[1] + c[2] > 0.5 ? rgb(c) : DARK }); })];
+    const n = countOf(x), row = Math.min(40, n), size = Math.min(10, d.w / row), rows = Math.ceil(n / row), top = -10 - rows * size, mid = d.h / 2;
+    return [`<rect x="-3" y="${top - 3}" width="${row * size + 6}" height="${rows * size + 6}" rx="3" fill="#111517"/>` + Array.from({ length: n }, (_, i) => `<rect data-n="${i}" x="${(i % row * size + 0.5).toFixed(1)}" y="${(top + Math.floor(i / row) * size + 0.5).toFixed(1)}" width="${size - 1}" height="${size - 1}" rx="1"/>`).join("") + [75, 100, 125].map((cx, i) => `<circle data-n="${i}" cx="${cx}" cy="${mid}" r="7"/>`).join(""), pixels];
   }
   if (x.type === "button") return [`<circle cx="30" cy="21" r="11" fill="#8f4613"/><circle cx="30" cy="21" r="16" fill="none" stroke="var(--accent)" stroke-width="4"/>`, (g, v) => set(g, { opacity: v.down ? 1 : 0 })];
+  if (x.type === "ledwired") return [lamp(id, 40, 18, 9), (g, v) => light(g, ledColor(x)[1], v.glow)];
+  if (x.type === "streetlamp") return [lamp(id, 59, 14, 7), (g, v) => light(g, "#ffd98a", v.glow)];
+  if (x.type === "ledflash") return [lamp(id, 25, 22, 15), (g, v) => light(g, v.phase ? "#2b7fff" : "#ff3b30", v.glow)];
+  if (x.type === "rgbslow") return [lamp(id, 40, 20, 15), (g, v) => light(g, `hsl(${v.phase * 15} 95% 58%)`, v.glow)];
+  if (x.type === "filament") return [lamp(id, 70, 17, 8) + `<rect data-n x="24" y="10" width="92" height="14" rx="7"/>`, (g, v) => { light(g, "#ffb84d", v.glow); set(g.lastElementChild, { fill: v.glow ? "#fff0c9" : "#f0b33c", opacity: v.glow || 1 }); }];
+  if (x.type === "cctstrip") return [[44, 72, 100, 128].map(cx => `<rect data-n x="${cx}" y="30" width="20" height="20" rx="2"/>`).join(""), (g, v) => all(g, [0, 1, 0, 1].map(k => v.on[k] ? `rgb(${mixed([[k ? [214, 232, 255] : [255, 196, 92], v.on[k]], [[60, 60, 60], 1 - v.on[k]]]).join(" ")})` : DARK))];
+  if (x.type === "trafficlight" || x.type === "railsignal") {
+    const [cx, ys, r, colors] = x.type === "railsignal" ? [45, [20, 48], 9, ["#2fd65a", "#ff3b30"]] : [50, [22, 50, 78], 10, ["#ff3b30", "#ffd21f", "#2fd65a"]];
+    return [ys.map((y, i) => `<g>${lamp(id + i, cx, y, r)}</g>`).join(""), (g, v) => [...g.children].forEach((e, i) => light(e, colors[i], v.on[i]))];
+  }
+  if (x.type === "tm1637" || x.type === "tm1637x6") {
+    const [art, draw] = lines(x.type, "#ff4a3d"), dots = x.type === "tm1637"; // four digits: the point of the second digit is the colon
+    return [art + (dots ? `<circle cx="76" cy="34" r="3"/><circle cx="76" cy="48" r="3"/>` : ""), (g, v) => { draw(g, dots ? v.segs.map(b => b & 127) : v.segs); g.querySelectorAll("circle").forEach(e => set(e, { fill: v.segs[1] & 128 ? "#ff4a3d" : "#1d2226" })); }];
+  }
+  if (x.type === "max7219") { const [art, draw] = lines(x.type, "#ff4a3d"), turn = b => b & 128 | [6, 5, 4, 3, 2, 1, 0].reduce((s, k, i) => s | (b >> k & 1) << i, 0); return [art, (g, v) => draw(g, (v.chips[0] || []).map(turn).reverse())]; } // digit 0 is on the right
+  if (x.type === "max7219matrix") return [Array.from({ length: 256 }, (_, i) => `<circle data-n cx="${55 + i % 32 * 10}" cy="${25 + (i >> 5) * 10}" r="3.6"/>`).join(""), (g, v) => all(g, Array.from({ length: 256 }, (_, i) => (v.chips[3 - (i % 32 >> 3)]?.[i >> 5] || 0) >> 7 - i % 8 & 1 ? "#ff4a3d" : ""))];
+  if (x.type === "voltmeter") return [`<rect x="20" y="8" width="80" height="34" rx="3" fill="#0d1117"/><text x="60" y="25" text-anchor="middle" dominant-baseline="central" style="fill:#ffe14d;font-size:22px"></text>`, (g, v) => { g.lastElementChild.textContent = v.text; }];
+  if (x.type === "lm2596d") return [`<rect x="82" y="24" width="66" height="34" rx="3" fill="#0d1117"/><text x="115" y="41" text-anchor="middle" dominant-baseline="central" style="fill:#ff4a3d;font-size:22px"></text>`, (g, v) => { g.lastElementChild.textContent = v.volts ? v.volts.toFixed(1) : ""; }];
+  if (x.type === "vameter") return [`<rect x="72" y="12" width="104" height="76" rx="3" fill="#0a0c0e"/>` + [["#4d8dff", 34], ["#3ddc68", 66]].map(([c, y]) => `<text x="124" y="${y}" text-anchor="middle" dominant-baseline="central" style="fill:${c};font-size:26px"></text>`).join(""), (g, v) => { const t = g.querySelectorAll("text"); t[0].textContent = v.text; t[1].textContent = v.amps; }];
+  if (/^nema/.test(x.type)) return [`<circle cx="60" cy="50" r="22" fill="#4a5156"/><g><path d="M60 50V31" stroke="#ffd21f" stroke-width="5" stroke-linecap="round"/><circle cx="60" cy="50" r="8" fill="#dfe4e6"/></g>`, (g, v) => set(g.lastElementChild, { transform: `rotate(${v.angle} 60 50)` })];
+  if (x.type === "pump") return [`<path class="spin" d="M45 60v28M31 74h28" stroke="#f4f4f4" stroke-width="4"/>`, (g, v) => { g.firstElementChild.style.animationName = v.on ? "spin" : "none"; }];
+  if (x.type === "mist") return [`<path d="M118 32q-10-10 0-20t0-20M130 28q-10-10 0-20t0-20M142 32q-10-10 0-20t0-20" fill="none" stroke="var(--accent)" stroke-width="4" stroke-linecap="round"/>`, (g, v) => set(g, { opacity: v.on ? 1 : 0 })];
+  if (x.type === "magnet") return [`<circle cx="56" cy="50" r="40" fill="none" stroke="var(--accent)" stroke-width="5"/>`, (g, v) => set(g, { opacity: v.on ? 1 : 0 })];
+  if (x.type === "rfrelay") return [`<circle cx="40" cy="98" r="8"/>`, (g, v) => set(g.firstElementChild, { fill: v.on ? "#ff3b30" : DARK })];
+  if (x.type === "latch") return [`<rect x="34" y="48" width="32" height="24" rx="3" fill="#c9cfcc" stroke="var(--accent)" stroke-width="4"/>`, (g, v) => set(g, { opacity: v.on ? 1 : 0 })];
+  if (x.type === "rocker") return [`<rect x="36" y="18" width="40" height="32" rx="3" fill="var(--accent)" opacity=".55"/>`, (g, v) => set(g.firstElementChild, { y: v.on ? 50 : 18 })];
+  if (x.type === "ttp223") return [`<circle cx="45" cy="34" r="29" fill="none" stroke="var(--accent)" stroke-width="5"/>`, (g, v) => set(g, { opacity: v.down ? 1 : 0 })];
+  if (KEYS[x.type]) return x.type === "ky022" ? [`<circle cx="40" cy="28" r="16" fill="none" stroke="var(--accent)" stroke-width="4"/>`, (g, v) => set(g, { opacity: v.key === null ? 0 : 1 })] : [KEYS[x.type].map(([k, kx, ky, w, h]) => `<rect data-n="${k}" x="${kx}" y="${ky}" width="${w}" height="${h}" rx="5" fill="none" stroke="var(--accent)" stroke-width="4"/>`).join(""), (g, v) => g.querySelectorAll("[data-n]").forEach(e => set(e, { opacity: e.dataset.n === v.key ? 1 : 0 }))];
+  if (x.type === "slidepot") return [`<rect x="112" y="16" width="28" height="48" fill="${d.color}"/><rect x="44" y="24" width="164" height="32" fill="#c4cacd"/><rect x="52" y="37" width="148" height="6" rx="3" fill="#23272b"/><rect x="114" y="18" width="24" height="44" rx="3" fill="#ffd21f"/>`, null];
+  if (x.type === "pwmmotor") return [`<circle cx="80" cy="45" r="26" fill="#23272b"/><path d="M80 45V26" stroke="#fff" stroke-width="4" stroke-linecap="round"/>`, null];
   if (x.type === "servo") return [`<rect x="49" y="34" width="62" height="12" fill="${d.color}"/><circle cx="84" cy="40" r="18" fill="#174a85"/><rect x="78" y="8" width="12" height="38" rx="6" fill="#f4f4f4"/>`, (g, v) => set(g.lastElementChild, { transform: `rotate(${v.angle - 90} 84 40)` })];
   if (x.type === "relay") return [`<circle cx="69" cy="32" r="6"/><text x="69" y="50" text-anchor="middle" fill="#fff"></text>`, (g, v) => { set(g.firstElementChild, { fill: v.on ? "#3ddc68" : DARK }); g.lastElementChild.textContent = v.on ? "vetää" : "lepää"; }];
   if (x.type === "dcmotor") return [`<circle cx="41" cy="26" r="15" fill="#6e777d"/><path class="spin" d="M41 13v26M28 26h26" stroke="#f4f4f4" stroke-width="4"/>`, (g, v) => { const s = g.lastElementChild.style, on = Math.abs(v.speed) > 0.05; s.animationName = on ? "spin" : "none"; s.animationDuration = `${on ? (0.5 / Math.abs(v.speed)).toFixed(2) : 1}s`; s.animationDirection = v.speed < 0 ? "reverse" : "normal"; }];
+  if (x.type === "lcd2004") return [`<rect x="56" y="22" width="228" height="106" rx="3" stroke="#142c6b"/>` + [40, 64, 88, 112].map(y => `<text class="lcd" x="62" y="${y}" textLength="216" lengthAdjust="spacingAndGlyphs" style="fill:#fff"></text>`).join(""), (g, v) => { set(g.firstElementChild, { fill: !v.on ? "#1a2a55" : v.light ? "#2456d6" : "#1b3a8c" }); g.querySelectorAll("text").forEach((e, i) => { const s = v.on ? (v.lines[i] || "").padEnd(20).slice(0, 20) : ""; if (e.textContent !== s) e.textContent = s; }); }];
   if (x.type === "lcd") return [`<rect x="56" y="26" width="168" height="58" rx="3" stroke="#1d5232"/>` + [48, 70].map(y => `<text class="lcd" x="62" y="${y}" textLength="156" lengthAdjust="spacingAndGlyphs"></text>`).join(""), (g, v) => { const t = g.querySelectorAll("text"); set(g.firstElementChild, { fill: !v.on ? "#5b6b40" : v.light ? "#c6ee5a" : "#8fa651" }); t.forEach((e, i) => { const s = v.on ? (v.lines[i] || "").padEnd(16).slice(0, 16) : ""; if (e.textContent !== s) e.textContent = s; }); }];
   if (x.type === "buzzer") return [`<path d="M53 12a20 20 0 0 1 0 28M60 5a30 30 0 0 1 0 42M7 12a20 20 0 0 0 0 28M0 5a30 30 0 0 0 0 42" fill="none" stroke="var(--accent)" stroke-width="4" stroke-linecap="round"/>`, (g, v) => set(g, { opacity: v.hz ? 1 : 0 })];
   if (x.type === "pot") return [`<circle cx="40" cy="28" r="22" fill="#2b6cb0"/><path d="M40 28V11" stroke="#fff" stroke-width="4" stroke-linecap="round"/>`, null];
@@ -247,13 +298,15 @@ function drawParts(show) {
   for (const [id, v] of Object.entries(show)) {
     const d = run.draw.get(id);
     d?.change?.(d.g, v);
-    if (d && (v.angle !== undefined || v.hz !== undefined)) d.info.textContent = v.hz ? `${v.hz} Hz` : v.angle !== undefined ? `${Math.round(v.angle)}°` : "";
+    if (d && (v.angle !== undefined || v.hz !== undefined)) d.info.textContent = v.hz ? `${v.hz} Hz` : v.angle !== undefined ? `${Math.round(v.angle).toLocaleString("fi-FI")}°` : "";
+    else if (d && v.volts !== undefined && !d.change) d.info.textContent = `${v.volts.toLocaleString("fi-FI", { maximumFractionDigits: 1 })} V`;
   }
 }
 // the value that the user has set, beside the part
 function drawInfo(o) {
   const d = run.draw.get(o.x.id), list = CONTROLS[o.x.type];
   if (!d || !list) return;
-  if (o.x.type === "pot") set(d.g.lastElementChild, { transform: `rotate(${(o.s.turn - 50) * 2.7} 40 28)` });
-  d.info.textContent = list.map(([k, label, , max, , unit]) => max === 1 ? (o.s[k] ? "liikettä" : "ei liikettä") : `${o.s[k].toLocaleString("fi-FI")} ${unit}`).join(", ");
+  if (KNOB[o.x.type]) set(d.g.lastElementChild, { transform: `rotate(${(o.s.turn - 50) * 2.7} ${KNOB[o.x.type]})` });
+  if (o.x.type === "slidepot") set(d.g.lastElementChild, { x: 52 + o.s.turn / 100 * 124 });
+  d.info.textContent = list.map(([k, , , max, , unit, off]) => max === 1 ? (o.s[k] ? unit : off) : `${o.s[k].toLocaleString("fi-FI")} ${unit}`).join(", ");
 }
