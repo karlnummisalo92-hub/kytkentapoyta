@@ -1,6 +1,8 @@
 // editor.js - the drawing surface: parts, wires, panning, zooming.
 import { store, current, touch, newId, onChange } from "./store.js";
 import { LIBRARY, defOf, pinOf, pinKind } from "./parts.js";
+import { infoOf } from "./describe.js";
+import { partNames, retag } from "./tags.js";
 
 export const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 export const COLORS = ["#d62828", "#1d1f21", "#f08c00", "#e3b505", "#2b9348", "#1c7ed6", "#7b2cbf", "#d6418f"];
@@ -12,6 +14,8 @@ export const sel = { kind: null, id: null };
 let pending = null;                 // a pin waiting for its other end
 let drag = null;                    // what the finger or mouse is doing now
 let undo = [], redo = [], last = null, shown = null;
+let picker = null, idle = "";        // while the user writes, a tap gives the part or pin to picker instead of selecting it
+let refit = false, refitTimer = null; // show everything again when the surface changes size
 let notify = () => {};
 export const onSelect = f => { notify = f; };
 
@@ -81,7 +85,7 @@ function moveDrawn(p) {
 
 const dot = (id, at) => { const c = document.getElementById(id); if (!c) return; c.style.display = at ? "block" : "none"; if (at) { c.setAttribute("cx", at.x); c.setAttribute("cy", at.y); } };
 const nameOf = e => { const p = partOf(e.p), q = p && pinOf(p, e.pin); return q ? `${p.label} · ${q.label}` : ""; };
-function say(text) { hint.textContent = text || ""; hint.hidden = !text; }
+export function say(text) { hint.textContent = text || idle; hint.hidden = !hint.textContent; }
 function markPending() {
   if (pending && !pinPos(pending)) pending = null;
   dot("from", pending && pinPos(pending)); dot("snap", null);
@@ -102,8 +106,10 @@ function commit(change) {
 function step(from, to) {
   const p = current();
   if (!p || !from.length) return;
+  const names = partNames(p);
   to.push(JSON.stringify([p.parts, p.wires]));
   [p.parts, p.wires] = JSON.parse(from.pop());
+  retag(p, names);
   select(null);
   touch(p);
 }
@@ -186,6 +192,7 @@ const snap = v => Math.round(v / 10) * 10;
 const toWorld = (cx, cy) => { const b = svg.getBoundingClientRect(); return { x: (cx - b.left - view.x) / view.k, y: (cy - b.top - view.y) / view.k }; };
 
 export function zoomAt(cx, cy, f) {
+  refit = false;
   const b = svg.getBoundingClientRect(), k = Math.min(3, Math.max(0.2, view.k * f)), x = cx - b.left, y = cy - b.top;
   view.x = x - (x - view.x) * (k / view.k); view.y = y - (y - view.y) * (k / view.k); view.k = k;
   place();
@@ -205,6 +212,7 @@ export function fit() {
   view.x = (b.width - (x1 + x2) * view.k) / 2; view.y = (h - (y1 + y2) * view.k) / 2;
   place();
 }
+new ResizeObserver(() => { if (refit) fit(); }).observe(svg);
 function reveal(p) {
   const b = svg.getBoundingClientRect(), d = defOf(p), x = p.x * view.k + view.x, y = p.y * view.k + view.y;
   if (x < 0 || y < 0 || x + d.w * view.k > b.width || y + d.h * view.k > b.height - 56) fit();
@@ -224,12 +232,35 @@ function nearestPin(cx, cy, reach) {
 const partAt = (cx, cy) => { const w = toWorld(cx, cy); return [...(current()?.parts || [])].reverse().find(x => { const d = defOf(x); return w.x >= x.x - 6 && w.y >= x.y - 6 && w.x <= x.x + d.w + 6 && w.y <= x.y + d.h + 6; }); };
 const wireAt = (cx, cy) => document.elementsFromPoint(cx, cy).find(e => e.classList?.contains("wirehit"))?.parentNode.dataset.wire;
 
+// ---- giving names to the text ----
+export function setPicker(f) {
+  picker = f; pending = null;
+  idle = f && current()?.parts.length ? "Napauta osaa tai pinniä, niin sen nimi tulee tekstiin." : "";
+  svg.classList.toggle("picking", !!f);
+  refit = true; clearTimeout(refitTimer);
+  if (!f) refitTimer = setTimeout(() => { refit = false; }, 1000); // the keyboard closes a moment later
+  markPending();
+}
+
+function pickAt(cx, cy, reach) {
+  const w = toWorld(cx, cy), q = nearestPin(cx, cy, reach), at = q && pinPos(q);
+  // on a board the pin is what one usually means; on a small part a pin needs an exact tap, so that the part itself is easy to hit
+  const pin = q && (infoOf(partOf(q.p)).fqbn || Math.hypot(at.x - w.x, at.y - w.y) <= 8) ? q : null, x = pin ? partOf(pin.p) : partAt(cx, cy);
+  if (!x) return;
+  idle = ""; say("");
+  picker({ p: x.id, pin: pin?.pin });
+  if (pin) dot("from", pinPos(pin));
+  else svg.querySelector(`[data-part="${x.id}"]`)?.insertAdjacentHTML("afterbegin", `<rect class="selring" data-flash x="-10" y="-10" width="${defOf(x).w + 20}" height="${defOf(x).h + 20}" rx="13"/>`);
+  setTimeout(() => { svg.querySelectorAll("[data-flash]").forEach(e => e.remove()); if (!pending && !drag) dot("from", null); }, 700);
+}
+svg.addEventListener("mousedown", e => { if (picker) e.preventDefault(); }); // the cursor stays in the text
+
 const pointers = new Map();
 let pinch = null;
 
 svg.addEventListener("pointerdown", e => {
   if (e.button > 1) return;
-  document.activeElement?.blur?.();
+  if (!picker) document.activeElement?.blur?.();
   svg.setPointerCapture(e.pointerId);
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (pointers.size === 2) {
@@ -265,7 +296,7 @@ svg.addEventListener("pointermove", e => {
   const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
   if (!drag.moved && Math.hypot(dx, dy) < (drag.touch ? 8 : 4)) return;
   drag.moved = true;
-  if (drag.mode === "pan") { view.x = drag.vx + dx; view.y = drag.vy + dy; place(); }
+  if (drag.mode === "pan") { refit = false; view.x = drag.vx + dx; view.y = drag.vy + dy; place(); }
   else if (drag.mode === "move") { drag.part.x = snap(drag.from.x + dx / view.k); drag.part.y = snap(drag.from.y + dy / view.k); moveDrawn(drag.part); }
   else {
     const q = nearestPin(e.clientX, e.clientY, drag.touch ? 26 : 16), other = q && !(q.p === drag.pin.p && q.pin === drag.pin.pin) ? q : null;
@@ -284,6 +315,7 @@ function up(e) {
   drag = null;
   if (!d) return;
   if (e.type === "pointercancel") { if (d.mode === "move") Object.assign(d.part, d.from); return render(); }
+  if (picker && !d.moved) return pickAt(e.clientX, e.clientY, d.touch ? 16 : 9);
   if (d.mode === "wire") {
     document.getElementById("rubber").removeAttribute("d");
     if (d.moved) return d.target ? connect(d.pin, d.target) : markPending();

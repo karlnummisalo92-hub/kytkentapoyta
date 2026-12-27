@@ -2,8 +2,8 @@
 // The fixed text is in English, one meaning per word. What the user wrote is copied as it is, in blockquotes.
 import { defOf, pinOf } from "./parts.js";
 import { infoOf, meaningOf, codeOf } from "./describe.js";
+import { flat, partNames, findTags } from "./tags.js";
 
-const flat = s => String(s || "").replace(/`/g, "'").replace(/\s+/g, " ").trim();
 const cell = s => flat(s).replace(/\|/g, "\\|");
 const quote = s => String(s).trim().split("\n").map(l => "> " + l).join("\n");
 
@@ -16,13 +16,7 @@ function iso(t) {
 // Everything the files say, worked out once. Both plan.md and plan.json are written from this.
 export function describe(p) {
   // a rail only helps drawing: its pins are one point, and it is not listed as a part
-  const real = p.parts.filter(x => !defOf(x).bus), names = new Map(), taken = new Set();
-  for (const x of real) { // two parts can have the same name in the app, but not in the files
-    const base = flat(x.label) || defOf(x).name;
-    let name = base, n = 2;
-    while (taken.has(name)) name = `${base} (${n++})`;
-    taken.add(name); names.set(x.id, name);
-  }
+  const real = p.parts.filter(x => !defOf(x).bus), names = partNames(p);
 
   const parent = new Map(), key = (a, b) => a + "\n" + b;
   const find = k => { if (!parent.has(k)) parent.set(k, k); while (parent.get(k) !== k) k = parent.get(k); return k; };
@@ -56,6 +50,15 @@ export function describe(p) {
     if (!x.pins.some(q => q.connected_to.length)) missing.push(`"${x.name}" has no connections.`);
     if (x.ask && !x.value) missing.push(`"${x.name}" has no value or model. Needed: ${x.ask}.`);
   }
+  const { known, unknown } = findTags(p.goal, names.values()), told = new Set();
+  for (const t of known) {
+    const q = t.pin && parts.find(x => x.name === t.part).pins.find(k => k.pin === t.pin), id = t.part + "\n" + t.pin;
+    if (!t.pin || told.has(id)) continue;
+    told.add(id);
+    if (!q) missing.push(`The goal mentions pin \`${t.pin}\` of \`${t.part}\`, but that part has no such pin.`);
+    else if (!q.connected_to.length) missing.push(`The goal mentions pin \`${t.pin}\` of \`${t.part}\`${q.code ? ` (in code \`${q.code}\`)` : ""}, but nothing is connected to that pin.`);
+  }
+  for (const t of unknown) missing.push(`The goal mentions "[${flat(t)}]", but no part in this plan has that name. The part may have been removed.`);
   return { parts, connections, missing };
 }
 
@@ -74,6 +77,7 @@ export function planMarkdown(p, folder, now = Date.now()) {
     "- The user wrote the text in blockquotes (lines starting with `>`), the column \"Value or model\" and the column \"Task\", usually in Finnish. The app generated everything else.",
     "- A part name is only a label, usually in Finnish, and it is unique in this file. The column \"Type\" says what the part is. Only for a part added by the user is the name also its description.",
     "- A pin is always written as part name + pin name. The pin name is the text printed on the part. It is not always the number used in code; for boards, the column \"In code\" gives that.",
+    "- In the goal, a name in square brackets points to one part or pin of this plan: `[part name]` is a part, `[part name: pin name]` is a pin. The app adds these when the user taps a part. Words such as OUTPUT, INPUT, INPUT_PULLUP, HIGH, LOW, PWM, analogRead, RISING and FALLING in the goal have their Arduino meaning.",
     "- A pin name ending in `_2`, `_3` and so on is the second, third and so on pin with the same printed name on that part. Example: `GND_2` is the second pin marked GND.",
     "- \"Connections\" lists every electrical connection. Each line is one electrical point: all pins on the line are joined directly to each other by wire. Two pins that are not on the same line are not joined.",
     "- A part does not join its own pins. Example: the two ends of a resistor are always on different lines.",
@@ -109,7 +113,7 @@ export function planJson(p, folder) {
   const { parts, connections, missing } = describe(p);
   return JSON.stringify({
     format: "arduino-project-plan", format_version: 1,
-    about: "Same content as plan.md, for programs. 'connections' lists electrical points: all pins in one inner list are joined to each other. 'code' is what to write in Arduino code for a board pin, or null.",
+    about: "Same content as plan.md, for programs. 'connections' lists electrical points: all pins in one inner list are joined to each other. 'code' is what to write in Arduino code for a board pin, or null. In 'goal', [part name] points to a part and [part name: pin name] to a pin.",
     id: p.id, name: p.name, last_changed: iso(p.m), sketch: sketchPath(folder), goal: p.goal || "",
     parts: parts.map(({ ask, board, ...x }) => x), connections, missing_information: missing
   }, null, 2) + "\n";

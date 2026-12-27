@@ -45,9 +45,11 @@
   <div class="head only-phone"><b>Projektin tiedot</b><button class="close" data-close>Sulje</button></div>
   <section id="selected"></section>
   <button id="del" class="only-selected">Poista valittu</button>
-  <section>
+  <section id="compose">
     <h2><label for="goal">Mitä laitteen pitää tehdä</label></h2>
-    <textarea id="goal" rows="7" maxlength="20000" placeholder="Kirjoita omin sanoin. Esim. Kastele kasvi 5 sekuntia, kun multa on kuiva, mutta enintään kerran tunnissa. Näytä kosteus näytöllä."></textarea>
+    <textarea id="goal" rows="7" maxlength="20000" placeholder="Kirjoita omin sanoin ja napauta osia piirtoalustalla. Esim. Sytytä [LED], kun painetaan [Painike]."></textarea>
+    <div id="tabs"><button data-tab="words" aria-pressed="true">Toiminnot</button><button data-tab="pins" aria-pressed="false">Pinnit</button><button data-tab="settings" aria-pressed="false">Asetukset</button><button id="erase" aria-label="Poista edellinen sana"><svg viewBox="0 0 24 24"><path d="M9 6h11v12H9l-6-6zM12 10l4 4M16 10l-4 4"/></svg></button><button id="writeDone" class="main">Valmis</button></div>
+    <div id="chips"></div>
     <button id="share" class="wide">Jaa suunnitelma tekoälylle</button>
   </section>
   <section>

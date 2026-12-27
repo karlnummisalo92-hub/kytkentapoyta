@@ -4,6 +4,8 @@ import { LIBRARY, CATEGORIES, defOf, pinOf } from "./parts.js";
 import { esc, partSvg, render, fit, addPart, select, sel, onSelect, removeSelected, setWireColor, undoStep, redoStep, canUndo, canRedo, zoomMiddle, COLORS } from "./editor.js";
 import { initFolder, chooseFolder, resumeFolder, folderChanged, folderStatus, onFolder } from "./folder.js";
 import { app, saveFile, sharePlan, readFile, importProjects } from "./transfer.js";
+import { partNames, retag } from "./tags.js";
+import { drawChips, isWriting, onWrite, stopWriting } from "./write.js";
 import { initSync, signIn, signOut, syncChanged, syncStatus, onSync, configured } from "./sync.js";
 
 const $ = id => document.getElementById(id);
@@ -82,7 +84,9 @@ function drawSelection() {
     box.querySelectorAll("[data-f]").forEach(i => i.addEventListener("input", () => {
       const live = current()?.parts.find(q => q.id === x.id);
       if (!live) return;
+      const names = partNames(current());
       live[i.dataset.f] = i.dataset.f === "label" ? i.value.trim() || defOf(live).name : i.value;
+      retag(current(), names); // the text uses the same name
       touch(current());
     }));
   } else {
@@ -97,6 +101,7 @@ $("del").onclick = $("selDel").onclick = removeSelected;
 $("selEdit").onclick = () => sheet("side");
 
 $("goal").addEventListener("input", () => { const p = current(); if (p) { p.goal = $("goal").value; touch(p); } });
+onWrite(() => sheet(null));
 
 function drawWires(p) {
   $("wireCount").textContent = p?.wires.length || "";
@@ -110,7 +115,9 @@ function drawAll(why) {
   const p = current();
   $("projName").textContent = p?.name || "";
   $("undo").disabled = !canUndo(); $("redo").disabled = !canRedo();
-  if ($("goal") !== document.activeElement || why !== "edit") $("goal").value = p?.goal || "";
+  const g = $("goal"), text = p?.goal || "";
+  if (g.value !== text) { const at = g.selectionStart, live = g === document.activeElement; g.value = text; if (live) g.setSelectionRange(at, at); }
+  drawChips();
   drawWires(p);
   if (!$("selected").contains(document.activeElement) || why !== "edit") drawSelection();
   else if (sel.kind === "part") $("selname").textContent = p.parts.find(x => x.id === sel.id)?.label || "";
@@ -199,7 +206,7 @@ addEventListener("resize", () => { if (innerWidth !== width) { width = innerWidt
 // Android's back button: closes what is open; false = nothing to close
 window.appBack = () => {
   const d = document.querySelector("dialog[open]");
-  if (d) d.close(); else if (document.body.dataset.sheet) sheet(null); else if (sel.kind) select(null); else return false;
+  if (d) d.close(); else if (isWriting()) stopWriting(); else if (document.body.dataset.sheet) sheet(null); else if (sel.kind) select(null); else return false;
   return true;
 };
 if (!app && "serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
