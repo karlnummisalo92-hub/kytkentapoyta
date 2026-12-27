@@ -5,6 +5,7 @@ const listeners = new Set();
 
 export const store = { projects: {}, deleted: {}, current: null };
 
+export const sum = s => { let h = 5381; for (const c of s) h = (h * 33 ^ c.charCodeAt(0)) >>> 0; return h; }; // tells whether a text has changed
 export const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), b => (b % 36).toString(36)).join("");
 
 function load() {

@@ -4,6 +4,7 @@ import { LIBRARY, CATEGORIES, defOf, pinOf } from "./parts.js";
 import { esc, partSvg, render, fit, commit, autoColor, addPart, select, sel, onSelect, removeSelected, setWireColor, undoStep, redoStep, canUndo, canRedo, zoomMiddle, COLORS } from "./editor.js";
 import { initFolder, chooseFolder, resumeFolder, folderChanged, folderStatus, onFolder, onDesign } from "./folder.js";
 import { readDesign, build, DESIGN_MD } from "./design.js";
+import { linkTick, linkStatus, onLink, onInbox, connect, disconnect, linkText, waiting, taken } from "./link.js";
 import { app, saveFile, sharePlan, readFile, importProjects } from "./transfer.js";
 import { partNames, retag } from "./tags.js";
 import { drawChips, isWriting, onWrite, stopWriting } from "./write.js";
@@ -183,7 +184,13 @@ function checkDesign() {
   $("designNew").hidden = !design; $("designUpdate").hidden = !old;
   $("designNew").classList.toggle("main", !old);
 }
-function openDesign(raw) { $("designText").value = raw; checkDesign(); $("projDlg").close(); $("designDlg").showModal(); }
+let sent = false; // the plan came by itself, not by pasting
+function openDesign(raw, own) {
+  sent = own;
+  $("designTitle").textContent = own ? "Claude lähetti suunnitelman" : "Liitä Clauden suunnitelma";
+  $("designHelp").hidden = own; $("designPaste").parentElement.hidden = own;
+  $("designText").value = raw; checkDesign(); $("projDlg").close(); $("designDlg").showModal();
+}
 function useDesign(into) {
   if (into) { if (into.id !== store.current) { setCurrent(into.id); save("open"); } }
   else {
@@ -198,15 +205,39 @@ function useDesign(into) {
   if (current().goal !== before) touch(current());
   $("designDlg").close();
   select(null); fit();
+  taken($("designText").value);
   toast(into ? "Projekti päivitetty." : "Projekti lisätty.");
 }
-$("designOpen").onclick = () => openDesign("");
+$("designOpen").onclick = () => openDesign(waiting(), !!waiting());
 $("designText").addEventListener("input", checkDesign);
 $("designPaste").onclick = async () => { try { $("designText").value = await navigator.clipboard.readText(); checkDesign(); } catch (e) { $("designText").focus(); $("designInfo").textContent = "Selain ei antanut lukea leikepöytää. Paina tekstikenttää pitkään ja valitse Liitä."; } };
 $("designGuide").onclick = async () => { try { await navigator.clipboard.writeText(DESIGN_MD); $("designInfo").textContent = "Ohje kopioitu. Liitä se tekoälylle ja kerro, millaisen laitteen haluat."; } catch (e) { $("designInfo").textContent = "Kopiointi ei onnistunut: " + e.message; } };
 $("designNew").onclick = () => useDesign(null);
 $("designUpdate").onclick = () => useDesign(sameName(design));
-onDesign(raw => { if (busy()) return false; openDesign(raw); });
+const arrived = raw => { if (busy()) return false; openDesign(raw, true); };
+onDesign(arrived);
+onInbox(raw => { if (raw !== null) return arrived(raw); if (sent && $("designDlg").open) $("designDlg").close(); });
+
+// ---- the connection to an AI through the cloud ----
+function drawLink() {
+  const s = linkStatus(), on = s.state === "on";
+  $("linkInfo").textContent = s.msg || { signedout: "Kirjaudu ensin Google-tilillä, niin voit yhdistää äpin Claudeen.", loading: "Yhdistetään", none: "Ei yhteyttä.", on: "Yhteys on päällä." }[s.state];
+  $("linkOpen").textContent = on ? "Yhteys Claudeen on päällä" : "Yhdistä Claudeen";
+  $("linkCopy").textContent = on ? "Kopioi yhteysteksti" : s.state === "signedout" ? "Kirjaudu" : "Yhdistä";
+  $("linkCopy").disabled = s.state === "loading";
+  $("linkWarn").hidden = $("linkOff").hidden = !on;
+}
+onLink(drawLink);
+drawLink();
+$("linkOpen").onclick = () => { $("projDlg").close(); $("linkDlg").showModal(); };
+$("linkCopy").onclick = async () => {
+  const state = linkStatus().state;
+  if (state === "signedout") { $("linkDlg").close(); return $("syncDlg").showModal(); }
+  if (state !== "on") return connect();
+  try { await navigator.clipboard.writeText(linkText()); $("linkInfo").textContent = "Yhteysteksti kopioitu. Liitä se keskusteluun Clauden kanssa."; }
+  catch (e) { $("linkInfo").textContent = "Kopiointi ei onnistunut: " + e.message; }
+};
+$("linkOff").onclick = () => { if (confirm("Katkaistaanko yhteys? Vanha yhteysteksti lakkaa toimimasta. Projektisi eivät muutu.")) disconnect(); };
 
 // ---- folder and sync status ----
 function drawFolder() {
@@ -230,7 +261,7 @@ function drawSync() {
     : s.msg || (s.email ? `Kirjautunut: ${s.email}` : "Kirjaudu samalla Google-tilillä puhelimella ja tietokoneella.");
   $("signin").hidden = s.state !== "signedout"; $("signout").hidden = !s.email;
 }
-onSync(drawSync);
+onSync(() => { drawSync(); linkTick(); });
 $("sync").onclick = () => $("syncDlg").showModal();
 $("signin").onclick = signIn;
 $("signout").onclick = signOut;
@@ -269,7 +300,7 @@ if (!app && "serviceWorker" in navigator) {
       refresh(); // a new version may have come while the user was writing
       if (document.hidden) return;
       back = true;
-      reg.update().catch(() => {}); // no connection: the saved version is fine
+      reg?.update().catch(() => {}); // no connection: the saved version is fine
     });
   }).catch(() => {});
 }

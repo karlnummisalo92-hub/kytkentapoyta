@@ -1,4 +1,4 @@
-// sync.js - the only file that knows about Firebase. One cloud document per project.
+// sync.js - sign-in and sync with Firebase. One cloud document per project. link.js uses the same connection.
 import { FIREBASE } from "./config.js";
 import { store, canon, merge, save, setCurrent, list, isStarter } from "./store.js";
 
@@ -63,6 +63,7 @@ export async function signIn() {
   } catch (e) { set("signedout", nice(e)); }
 }
 export const signOut = () => fb.signOut(auth);
+export const cloud = () => uid ? { fb, db, uid } : null;
 
 // take one cloud document into this device; returns whether something here changed
 function receive(id, d) {

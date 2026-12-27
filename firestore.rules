@@ -4,5 +4,30 @@ service cloud.firestore {
     match /users/{uid}/projects/{id} {
       allow read, write: if request.auth != null && request.auth.uid == uid;
     }
+
+    // A connection to an AI. The app makes a random code of 40 characters. Whoever has the code can read the plans under it
+    // and leave one new plan for the user. The code opens nothing else, and nobody can list other people's codes.
+    match /channels/{code} {
+      function mine() {
+        return request.auth != null && get(/databases/$(database)/documents/channels/$(code)).data.owner == request.auth.uid;
+      }
+      allow get: if true;
+      allow list, delete: if request.auth != null && resource.data.owner == request.auth.uid;
+      allow create: if request.auth != null && request.resource.data.owner == request.auth.uid && code.size() == 40;
+
+      match /plans/{id} {
+        allow read: if true;
+        allow write: if mine();
+      }
+      match /inbox/{id} {
+        allow read: if true;
+        allow create, update: if id == 'claude'
+          && exists(/databases/$(database)/documents/channels/$(code))
+          && request.resource.data.keys().hasOnly(['design', 'at'])
+          && request.resource.data.design is string && request.resource.data.design.size() < 300000
+          && request.resource.data.at is string && request.resource.data.at.size() < 60;
+        allow delete: if mine();
+      }
+    }
   }
 }

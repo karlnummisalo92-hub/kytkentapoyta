@@ -1,7 +1,7 @@
 // folder.js - writes every project into a folder on the computer, where Claude or another AI model reads it.
 // Works in Chrome and Edge on a computer. Only plan.md, plan.json and DESIGN.md are ever overwritten.
 // The other way round, an AI puts a plan for the app into the subfolder to-app.
-import { list, canon, isStarter } from "./store.js";
+import { list, canon, isStarter, sum } from "./store.js";
 import { planMarkdown, planJson, AGENTS_MD, CLAUDE_MD } from "./plan.js";
 import { DESIGN_MD } from "./design.js";
 
@@ -77,7 +77,6 @@ async function projectDir(p) {
 
 // AGENTS.md is written again only when nobody has changed the version that an older app wrote
 const OLD_AGENTS = [1515135335];
-const sum = s => { let h = 5381; for (const c of s) h = (h * 33 ^ c.charCodeAt(0)) >>> 0; return h; };
 
 async function writeAll() {
   if (busy) { again = true; return; }
