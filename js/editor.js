@@ -200,14 +200,14 @@ export function fit() {
   const p = current(), b = svg.getBoundingClientRect();
   if (!b.width) return;
   if (!p || !p.parts.length) { view.k = b.width < 700 ? 0.8 : 1; view.x = view.y = 0; return place(); }
-  const [x1, y1, x2, y2] = bounds(p.parts);
-  view.k = Math.min(1.4, b.width / (x2 - x1), b.height / (y2 - y1));
-  view.x = (b.width - (x1 + x2) * view.k) / 2; view.y = (b.height - (y1 + y2) * view.k) / 2;
+  const [x1, y1, x2, y2] = bounds(p.parts), h = Math.max(100, b.height - 56); // the buttons at the bottom need their own room
+  view.k = Math.min(1.4, b.width / (x2 - x1), h / (y2 - y1));
+  view.x = (b.width - (x1 + x2) * view.k) / 2; view.y = (h - (y1 + y2) * view.k) / 2;
   place();
 }
 function reveal(p) {
   const b = svg.getBoundingClientRect(), d = defOf(p), x = p.x * view.k + view.x, y = p.y * view.k + view.y;
-  if (x < 0 || y < 0 || x + d.w * view.k > b.width || y + d.h * view.k > b.height) fit();
+  if (x < 0 || y < 0 || x + d.w * view.k > b.width || y + d.h * view.k > b.height - 56) fit();
 }
 
 // ---- finger and mouse ----

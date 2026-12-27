@@ -3,6 +3,7 @@ import { store, current, list, create, createStarter, remove, setCurrent, touch,
 import { LIBRARY, CATEGORIES, defOf, pinOf } from "./parts.js";
 import { esc, partSvg, render, fit, addPart, select, sel, onSelect, removeSelected, setWireColor, undoStep, redoStep, canUndo, canRedo, zoomMiddle, COLORS } from "./editor.js";
 import { initFolder, chooseFolder, resumeFolder, folderChanged, folderStatus, onFolder } from "./folder.js";
+import { app, saveFile, sharePlan, readFile, importProjects } from "./transfer.js";
 import { initSync, signIn, signOut, syncChanged, syncStatus, onSync, configured } from "./sync.js";
 
 const $ = id => document.getElementById(id);
@@ -20,16 +21,18 @@ function drawPalette() {
 }
 $("search").addEventListener("input", drawPalette);
 
-// click adds to the middle; with a mouse the part can also be dragged to its place
+// click adds to the middle; the part can also be dragged to its place when the list is beside the drawing surface
+const docked = matchMedia("(min-width: 801px)");
 let ghost = null, dropped = false;
 $("parts").addEventListener("pointerdown", e => {
   const b = e.target.closest(".tile");
-  if (!b || e.pointerType !== "mouse" || e.button) return;
-  e.preventDefault();
-  const start = { x: e.clientX, y: e.clientY };
   dropped = false;
+  if (!b || e.button || !e.isPrimary || !docked.matches) return;
+  const mouse = e.pointerType === "mouse", start = { x: e.clientX, y: e.clientY };
+  if (mouse) e.preventDefault(); // a finger moving up or down still scrolls the list (touch-action: pan-y)
   const move = m => {
-    if (!ghost && Math.hypot(m.clientX - start.x, m.clientY - start.y) > 6) { ghost = document.createElement("div"); ghost.className = "ghost"; ghost.innerHTML = thumb(LIBRARY[b.dataset.type]); document.body.append(ghost); }
+    const dx = m.clientX - start.x, dy = m.clientY - start.y;
+    if (!ghost && Math.hypot(dx, dy) > (mouse ? 6 : 10)) { ghost = document.createElement("div"); ghost.className = "ghost"; ghost.innerHTML = thumb(LIBRARY[b.dataset.type]); document.body.append(ghost); }
     if (ghost) ghost.style.translate = `${m.clientX}px ${m.clientY}px`;
   };
   const end = m => {
@@ -112,7 +115,7 @@ function drawAll(why) {
   if (!$("selected").contains(document.activeElement) || why !== "edit") drawSelection();
   else if (sel.kind === "part") $("selname").textContent = p.parts.find(x => x.id === sel.id)?.label || "";
 }
-onChange(why => { drawAll(why); folderChanged(); if (why === "edit") syncChanged(); });
+onChange(why => { drawAll(why); folderChanged(); if (why === "edit" || why === "import") syncChanged(); });
 
 $("undo").onclick = undoStep; $("redo").onclick = redoStep;
 $("zin").onclick = () => zoomMiddle(1.25); $("zout").onclick = () => zoomMiddle(0.8); $("zfit").onclick = fit;
@@ -137,6 +140,24 @@ $("projList").addEventListener("click", e => {
 $("rename").addEventListener("change", () => { const p = current(), n = $("rename").value.trim(); if (p && n && n !== p.name) { p.name = n; touch(p); drawProjects(); } });
 $("newForm").addEventListener("submit", e => { e.preventDefault(); const n = $("newName").value.trim(); if (!n) return; create(n); $("newName").value = ""; $("projDlg").close(); });
 
+// ---- file and share ----
+let toastTimer = null;
+function toast(text) { $("toast").textContent = text; $("toast").hidden = !text; clearTimeout(toastTimer); toastTimer = setTimeout(() => { $("toast").hidden = true; }, 5000); }
+$("export").onclick = () => { $("projDlg").close(); saveFile(); };
+$("import").onclick = () => $("importFile").click();
+$("importFile").addEventListener("change", async () => {
+  const f = $("importFile").files[0];
+  $("importFile").value = "";
+  if (!f) return;
+  $("projDlg").close();
+  const when = t => new Date(t).toLocaleString("fi-FI", { dateStyle: "short", timeStyle: "short" });
+  try {
+    const r = importProjects(readFile(await f.text()), (mine, theirs) => confirm(`Projekti "${mine.name}" on jo tällä laitteella (muokattu ${when(mine.m)}). Korvataanko se tiedoston versiolla (muokattu ${when(theirs.m)})?`));
+    toast([r.added && `${r.added} lisätty`, r.updated && `${r.updated} päivitetty`, r.same && `${r.same} ennallaan`, r.kept && `${r.kept} ohitettu`].filter(Boolean).join(", ") || "Tiedostossa ei ollut projekteja.");
+  } catch (e) { toast(e.message); }
+});
+$("share").onclick = async () => { try { toast(await sharePlan(current())); } catch (e) { toast("Jakaminen ei onnistunut: " + e.message); } };
+
 // ---- folder and sync status ----
 function drawFolder() {
   const s = folderStatus(), b = $("folder");
@@ -154,7 +175,8 @@ function drawSync() {
   b.dataset.state = s.state;
   b.textContent = { off: "Vain tällä laitteella", loading: "Yhdistetään", signedout: "Kirjaudu", syncing: "Synkronoidaan", ok: "Synkronoitu", error: "Synkronointi odottaa" }[s.state];
   b.title = s.msg || s.email;
-  $("syncText").textContent = !configured ? "Synkronointia ei ole vielä otettu käyttöön. Lisää Firebase-asetukset tiedostoon js/config.js, niin puhelin ja tietokone näkevät samat projektit. Ohje on README.md-tiedostossa."
+  $("syncText").textContent = app ? "Tässä sovelluksessa ei ole vielä synkronointia. Projektit tallentuvat tälle laitteelle. Siirrä ne toiselle laitteelle tiedostona: avaa projektivalikko ja valitse Vie tiedostoon."
+    : !configured ? "Synkronointia ei ole vielä otettu käyttöön. Lisää Firebase-asetukset tiedostoon js/config.js, niin puhelin ja tietokone näkevät samat projektit. Ohje on README.md-tiedostossa."
     : s.msg || (s.email ? `Kirjautunut: ${s.email}` : "Kirjaudu samalla Google-tilillä puhelimella ja tietokoneella.");
   $("signin").hidden = s.state !== "signedout"; $("signout").hidden = !s.email;
 }
@@ -174,4 +196,10 @@ drawFolder(); drawSync();
 initFolder(); initSync();
 let width = innerWidth;
 addEventListener("resize", () => { if (innerWidth !== width) { width = innerWidth; fit(); } });
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+// Android's back button: closes what is open; false = nothing to close
+window.appBack = () => {
+  const d = document.querySelector("dialog[open]");
+  if (d) d.close(); else if (document.body.dataset.sheet) sheet(null); else if (sel.kind) select(null); else return false;
+  return true;
+};
+if (!app && "serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});

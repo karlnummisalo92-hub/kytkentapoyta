@@ -3,7 +3,7 @@
 import { list, canon, isStarter } from "./store.js";
 import { planMarkdown, planJson, AGENTS_MD, CLAUDE_MD } from "./plan.js";
 
-export const supported = "showDirectoryPicker" in window && matchMedia("(any-pointer: fine)").matches;
+export const supported = "showDirectoryPicker" in window && !window.AndroidApp && matchMedia("(any-pointer: fine)").matches;
 
 let root = null, timer = null, busy = false, again = false, written = {};
 let status = { state: supported ? "none" : "unsupported", name: "", at: null, msg: "" }, notify = () => {};

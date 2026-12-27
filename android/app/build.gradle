@@ -1,0 +1,32 @@
+plugins { id "com.android.application" }
+
+// The app shows the same files as the web page. They are copied from the top of the repository at every build.
+def web = tasks.register("copyWeb", Copy) {
+    from(rootProject.file("..")) { include "index.html", "style.css", "manifest.json", "js/**", "icons/**" }
+    into layout.buildDirectory.dir("web/www")
+}
+
+def keys = new Properties(), keyFile = rootProject.file("keystore.properties")
+if (keyFile.exists()) keyFile.withInputStream { keys.load(it) }
+
+android {
+    namespace "fi.kytkentapoyta"
+    compileSdk 34
+    buildToolsVersion "35.0.1"
+    defaultConfig {
+        applicationId "fi.kytkentapoyta"
+        minSdk 29
+        targetSdk 34
+        versionCode 1       // raise by one for every APK that is installed over an older one
+        versionName "1.0"
+    }
+    signingConfigs {
+        if (keyFile.exists()) release {
+            storeFile file(keys.storeFile); storePassword keys.password; keyAlias keys.alias; keyPassword keys.password
+        }
+    }
+    buildTypes { release { minifyEnabled false; if (keyFile.exists()) signingConfig signingConfigs.release } }
+    sourceSets { main { assets.srcDirs = [layout.buildDirectory.dir("web").get().asFile] } }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}
+tasks.named("preBuild") { dependsOn web }

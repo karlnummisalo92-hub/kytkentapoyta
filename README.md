@@ -15,6 +15,20 @@ Suunnittele Arduino-kytkennät puhelimella tai tietokoneella. Tietokoneella sove
 
 Puhelimella tehdyt muutokset tulevat kansioon, kun sovellus on auki tietokoneella. Ilman Firebasea sovellus toimii yhdellä laitteella.
 
+## Android-sovellus
+
+Kansiossa `android/` on kuori, joka pakkaa samat tiedostot APK:ksi. Kun selainversio muuttuu, sovellukseen tulevat samat muutokset, kun APK rakennetaan uudelleen. Sovellus ei tarvitse verkkoa eikä pyydä oikeuksia.
+
+    cd android && gradle assembleRelease     # tulos: app/build/outputs/apk/release/
+
+- Nosta `versionCode`-numeroa tiedostossa `android/app/build.gradle` ennen jokaista uutta APK:ta.
+- Päivitys asentuu vanhan päälle vain, jos se on allekirjoitettu samalla avaimella. Avain ei ole tässä repossa. Sen paikka kerrotaan tiedostossa `android/keystore.properties` (`storeFile`, `password`, `alias`), jota git ei tallenna.
+- Synkronointi ei vielä toimi sovelluksessa, koska Google ei salli kirjautumissivuaan sovelluksen sisäisessä selaimessa.
+
+## Projektien siirto tiedostona
+
+Projektivalikossa on "Vie tiedostoon" ja "Tuo tiedostosta". Tiedostossa ovat kaikki laitteen projektit. Jos projekti on jo laitteella, sovellus kysyy ensimmäisellä kerralla, korvataanko se. Sen jälkeen uudet tuonnit yhdistetään laitteella tehtyihin muutoksiin. "Jaa suunnitelma tekoälylle" antaa saman tekstin, jonka tietokone kirjoittaa tiedostoon `plan.md`.
+
 ## Kansion sisältö
 
 | Tiedosto | Mitä siinä on |
@@ -30,4 +44,4 @@ Puhelimella tehdyt muutokset tulevat kansioon, kun sovellus on auki tietokoneell
 - `js/parts.js` osat ja pinnit, `js/describe.js` niiden merkitys tekoälylle
 - `js/editor.js` piirtoalusta, `js/app.js` muu käyttöliittymä
 - `js/plan.js` kansioon tallennettavat tekstit, `js/folder.js` kansioon kirjoitus
-- `js/store.js` projektit laitteella ja kahden version yhdistäminen, `js/sync.js` Firebase
+- `js/store.js` projektit laitteella ja kahden version yhdistäminen, `js/sync.js` Firebase, `js/transfer.js` tiedostosiirto ja jakaminen

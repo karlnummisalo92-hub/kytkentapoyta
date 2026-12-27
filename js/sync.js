@@ -3,7 +3,8 @@ import { FIREBASE } from "./config.js";
 import { store, canon, merge, save, setCurrent, list, isStarter } from "./store.js";
 
 const SDK = "https://www.gstatic.com/firebasejs/10.14.1/";
-export const configured = !!(FIREBASE.apiKey && FIREBASE.projectId);
+// Google does not allow its sign-in page inside an app's web view, so the Android app needs its own sign-in before it can sync
+export const configured = !window.AndroidApp && !!(FIREBASE.apiKey && FIREBASE.projectId);
 
 let fb = null, db = null, auth = null, uid = null, unsub = null;
 let ready = false, busy = false, again = false, timer = null, retry = null;

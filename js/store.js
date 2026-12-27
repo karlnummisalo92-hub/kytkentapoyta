@@ -16,7 +16,7 @@ function load() {
 load();
 store.current = localStorage.getItem("kp-current");
 
-// "why" tells the listeners where the change came from: "edit", "remote" or "tab"
+// "why" tells the listeners where the change came from: "edit", "import" (a file), "remote" (the cloud), "tab" or "open"
 export function save(why, id) {
   localStorage.setItem(KEY, JSON.stringify({ projects: store.projects, deleted: store.deleted }));
   listeners.forEach(f => f(why, id));

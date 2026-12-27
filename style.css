@@ -55,7 +55,7 @@ aside { background: var(--panel); overflow-y: auto; padding: 14px; }
 .head b { flex: 1; }
 .close, .only-phone { display: none; }
 .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.tile { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px 6px; font-size: 13px; line-height: 1.25; touch-action: manipulation; user-select: none; }
+.tile { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px 6px; font-size: 13px; line-height: 1.25; touch-action: pan-y; user-select: none; }
 .tile svg { width: 100%; height: 52px; pointer-events: none; }
 .tile text { display: none; }
 .tile:hover { border-color: var(--accent); }
@@ -110,17 +110,36 @@ dialog form, dialog > label { display: grid; gap: 12px; margin-top: 16px; }
 #projList small { display: block; color: var(--soft); }
 nav { display: none; }
 
-@media (max-width: 900px) {
+.only-tablet { display: none; }
+.row.two button { flex: 1; }
+#toast { position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%); z-index: 60; width: max-content; max-width: calc(100vw - 24px); padding: 10px 16px; border-radius: 8px; background: var(--ink); color: var(--panel); font-weight: 600; }
+
+/* tablet and phone: the project panel is opened with a button, and the selected part gets its own bar */
+@media (max-width: 1100px) {
+  #side { position: fixed; z-index: 20; visibility: hidden; transition: transform .2s, visibility .2s; }
+  [data-sheet=side] #side { visibility: visible; transform: none !important; }
+  .head { position: sticky; top: -14px; z-index: 1; background: var(--panel); padding: 12px 0; margin-top: -14px; }
+  #side .close { display: block; } .only-phone.head { display: flex; }
+  #selbar { display: flex; align-items: center; gap: 6px; position: absolute; left: 12px; right: 12px; bottom: 66px; padding: 6px 6px 6px 14px; border-radius: 10px; background: var(--panel); border: 1px solid var(--line); }
+  #selname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+/* tablet on its side: the part list stays beside the drawing surface */
+@media (min-width: 801px) and (max-width: 1100px) {
+  body { grid-template: "top top" auto "pal main" minmax(0, 1fr) / 228px minmax(0, 1fr); }
+  .only-tablet { display: block; }
+  #side { top: 0; right: 0; bottom: 0; width: 340px; transform: translateX(100%); box-shadow: -8px 0 30px rgb(0 0 0 / .25); }
+  #selbar { right: auto; bottom: 12px; max-width: calc(100% - 260px); }
+  #toast { bottom: 24px; }
+}
+/* phone, and tablet upright: both lists open from below */
+@media (max-width: 800px) {
   body { grid-template: "top" auto "main" minmax(0, 1fr) "nav" auto / minmax(0, 1fr); }
   nav { grid-area: nav; display: flex; gap: 8px; padding: 8px 12px max(8px, env(safe-area-inset-bottom)); background: var(--panel); border-top: 1px solid var(--line); }
   nav button { flex: 1; min-height: 48px; font-weight: 600; }
   nav button:first-child { background: var(--accent); border-color: var(--accent); color: var(--accentink); }
   aside { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; max-height: 72dvh; border: 0 !important; border-top: 1px solid var(--line) !important; border-radius: 16px 16px 0 0; padding-bottom: max(18px, env(safe-area-inset-bottom)); box-shadow: 0 -8px 30px rgb(0 0 0 / .25); visibility: hidden; transform: translateY(100%); transition: transform .2s, visibility .2s; }
-  [data-sheet=palette] #palette, [data-sheet=side] #side { visibility: visible; transform: none; }
-  .head { position: sticky; top: -14px; z-index: 1; background: var(--panel); padding: 12px 0; margin-top: -14px; }
-  .close, .only-phone { display: block; } .only-phone.head { display: flex; }
+  [data-sheet=palette] #palette { visibility: visible; transform: none; }
+  .close { display: block; }
   .grid { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); }
-  #selbar { display: flex; align-items: center; gap: 6px; position: absolute; left: 12px; right: 12px; bottom: 66px; padding: 6px 6px 6px 14px; border-radius: 10px; background: var(--panel); border: 1px solid var(--line); }
-  #selname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
 @media (prefers-reduced-motion: reduce) { aside { transition: none !important; } }
