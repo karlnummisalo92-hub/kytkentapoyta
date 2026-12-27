@@ -15,7 +15,7 @@ function drawPalette() {
   const q = $("search").value.trim().toLowerCase();
   const html = CATEGORIES.map(c => {
     const items = Object.entries(LIBRARY).filter(([, d]) => d.cat === c && (!q || (d.name + " " + c).toLowerCase().includes(q)));
-    return items.length ? `<h3>${esc(c)}</h3><div class="grid">${items.map(([k, d]) => `<button class="tile" data-type="${k}">${thumb(d)}<span>${esc(d.name)}</span></button>`).join("")}</div>` : "";
+    return items.length ? `<h3>${esc(c)}</h3><div class="grid">${items.map(([k, d]) => `<button class="tile" data-type="${k}">${thumb(d)}<span>${esc(d.name).replace(/\//g, "/<wbr>")}</span></button>`).join("")}</div>` : "";
   }).join("");
   $("parts").innerHTML = html || `<p class="muted">Ei osumia. Voit lisätä osan itse alla olevasta painikkeesta.</p>`;
 }

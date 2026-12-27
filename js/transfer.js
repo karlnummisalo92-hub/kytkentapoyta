@@ -38,7 +38,7 @@ function clean(p) {
   if (!p || !okId(p.id) || !Array.isArray(p.parts) || !Array.isArray(p.wires)) throw new Error("Tiedosto on vioittunut.");
   const parts = p.parts.filter(x => x && okId(x.id)).map(x => {
     const custom = x.type === "custom";
-    if (!custom && !Object.hasOwn(LIBRARY, x.type)) throw new Error("Tiedostossa on osa, jota tämä versio ei tunne. Päivitä sovellus.");
+    if (!custom && !Object.prototype.hasOwnProperty.call(LIBRARY, x.type)) throw new Error("Tiedostossa on osa, jota tämä versio ei tunne. Päivitä sovellus.");
     return { id: x.id, type: x.type, x: num(x.x), y: num(x.y), label: str(x.label, 60) || (custom ? "Oma komponentti" : LIBRARY[x.type].name), value: str(x.value, 80), note: str(x.note, 1000),
       ...(custom ? { pins: (Array.isArray(x.pins) ? x.pins : []).map(s => str(s, 12)).filter(Boolean).slice(0, 60) } : {}) };
   });
