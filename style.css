@@ -125,6 +125,9 @@ nav { display: none; }
 
 .only-tablet { display: none; }
 .row.two button { flex: 1; }
+#designDlg > * { margin: 0 0 12px; } #designText { font: 13px/1.4 ui-monospace, Consolas, monospace; }
+#designInfo { white-space: pre-line; overflow-wrap: anywhere; } #designInfo:empty { display: none; } #designInfo.bad { color: var(--warn); }
+#version { margin: 12px 0 0; text-align: center; } #version:empty { display: none; }
 #toast { position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%); z-index: 60; width: max-content; max-width: calc(100vw - 24px); padding: 10px 16px; border-radius: 8px; background: var(--ink); color: var(--panel); font-weight: 600; }
 
 /* tablet and phone: the project panel is opened with a button, and the selected part gets its own bar */

@@ -38,6 +38,10 @@ const TEAL = "#00878f", BLUE = "#1f5fa8", DARK = "#2f353a", GREEN = "#2c7a4b", P
 
 const BOARD = "Kehityslevyt", LIGHT = "Valot ja näytöt", SENSE = "Anturit", INPUT = "Painikkeet ja säätimet", MOVE = "Moottorit ja ohjaus", BASIC = "Peruskomponentit ja virta";
 
+// addressable LED strips: the data goes in at the left end and out at the right end
+const strip = (name, power, inn, out, led, value) => part("LED-nauha " + name, LIGHT, 200, inn.length > 1 ? 100 : 80, DARK, { l: [power, ...inn, "GND"].join(" "), r: [power, ...out, "GND"].join(" ") },
+  [64, 89, 114].map(x => `<rect x="${x}" y="${inn.length > 1 ? 39 : 29}" width="22" height="22" rx="2" fill="#f4f4f4"/><circle cx="${x + 11}" cy="${inn.length > 1 ? 50 : 40}" r="7" fill="${led}"/>`).join(""), { value });
+
 export const LIBRARY = {
   uno: part("Arduino Uno", BOARD, 420, 240, TEAL, {
     t: "SCL SDA AREF GND 13 12 11 10 9 8 . 7 6 5 4 3 2 1 0", t0: 40,
@@ -55,7 +59,11 @@ export const LIBRARY = {
 
   led: part("LED", LIGHT, 50, 56, PALE, { b: "A K" }, `<circle cx="25" cy="22" r="15" fill="#e5383b" stroke="#a3161a"/><circle cx="20" cy="17" r="4" fill="#fff" opacity=".55"/>`, { value: "punainen" }),
   rgbled: part("RGB-LED", LIGHT, 90, 60, PALE, { b: "R COM G B" }, `<circle cx="45" cy="20" r="14" fill="#fff" stroke="#888"/><circle cx="39" cy="23" r="5" fill="#e5383b"/><circle cx="51" cy="23" r="5" fill="#2b7fff"/><circle cx="45" cy="14" r="5" fill="#27a844"/>`, { value: "yhteinen katodi" }),
-  ws2812: part("LED-nauha WS2812B", LIGHT, 180, 60, DARK, { l: "5V DIN GND" }, [70, 105, 140].map(x => `<rect x="${x}" y="19" width="22" height="22" rx="2" fill="#f4f4f4"/><circle cx="${x + 11}" cy="30" r="7" fill="#ffd166"/>`).join(""), { value: "10 lediä" }),
+  ws2812: strip("WS2812B (5 V)", "5V", ["DIN"], ["DOUT"], "#ffd166", "30 lediä"),
+  ws2811: strip("WS2811 (12 V)", "12V", ["DIN"], ["DOUT"], "#7cc4ff", "20 kolmen ledin ryhmää"),
+  ws2813: strip("WS2813 (5 V)", "5V", ["DIN", "BIN"], ["DOUT", "BOUT"], "#9be08a", "30 lediä"),
+  ws2815: strip("WS2815 (12 V)", "12V", ["DIN", "BIN"], ["DOUT", "BOUT"], "#ff9d7a", "60 lediä"),
+  sk6812: strip("SK6812 RGBW (5 V)", "5V", ["DIN"], ["DOUT"], "#fff3d6", "30 lediä"),
   lcd: part("LCD 16x2 (I2C)", LIGHT, 240, 110, GREEN, { l: "GND VCC SDA SCL" }, `<rect x="56" y="26" width="168" height="58" rx="3" fill="#b6d957" stroke="#1d5232"/>`),
   oled: part("OLED 0,96\" (I2C)", LIGHT, 120, 110, BLUE, { t: "GND VCC SCL SDA" }, `<rect x="12" y="46" width="96" height="52" rx="3" fill="#0d1117"/>`, { value: "128x64" }),
 

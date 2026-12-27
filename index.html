@@ -68,9 +68,21 @@
   <ul id="projList"></ul>
   <label>Avoimen projektin nimi<input id="rename" maxlength="60"></label>
   <form id="newForm"><label>Uusi projekti<input id="newName" maxlength="60" placeholder="esim. Kasvihuoneen kastelu"></label><button class="main">Luo projekti</button></form>
+  <button id="designOpen" class="wide">Liitä Clauden suunnitelma</button>
   <h3>Siirrä projektit toiselle laitteelle</h3>
   <div class="row two"><button id="export">Vie tiedostoon</button><button id="import">Tuo tiedostosta</button></div>
   <input id="importFile" type="file" accept=".json,application/json" hidden>
+  <form method="dialog"><button>Sulje</button></form>
+  <p id="version" class="muted"></p>
+</dialog>
+
+<dialog id="designDlg">
+  <h2>Liitä Clauden suunnitelma</h2>
+  <p class="muted">Kopioi suunnitelma Clauden viestistä ja liitä se tähän. Äppi piirtää osat ja johdot.</p>
+  <textarea id="designText" rows="6" spellcheck="false" autocapitalize="off" aria-label="Suunnitelma tekstinä"></textarea>
+  <div class="row two"><button id="designPaste">Liitä leikepöydältä</button><button id="designGuide">Kopioi ohje tekoälylle</button></div>
+  <p id="designInfo" role="status"></p>
+  <div class="row two"><button id="designNew" class="main" hidden>Lisää uutena projektina</button><button id="designUpdate" class="main" hidden>Päivitä projekti</button></div>
   <form method="dialog"><button>Sulje</button></form>
 </dialog>
 

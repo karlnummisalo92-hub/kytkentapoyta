@@ -1,8 +1,9 @@
 // app.js - everything around the drawing surface: part list, project panel, project menu, folder and sync status.
-import { store, current, list, create, createStarter, remove, setCurrent, touch, save, onChange } from "./store.js";
+import { store, current, list, create, createStarter, isStarter, remove, setCurrent, touch, save, onChange } from "./store.js";
 import { LIBRARY, CATEGORIES, defOf, pinOf } from "./parts.js";
-import { esc, partSvg, render, fit, addPart, select, sel, onSelect, removeSelected, setWireColor, undoStep, redoStep, canUndo, canRedo, zoomMiddle, COLORS } from "./editor.js";
-import { initFolder, chooseFolder, resumeFolder, folderChanged, folderStatus, onFolder } from "./folder.js";
+import { esc, partSvg, render, fit, commit, autoColor, addPart, select, sel, onSelect, removeSelected, setWireColor, undoStep, redoStep, canUndo, canRedo, zoomMiddle, COLORS } from "./editor.js";
+import { initFolder, chooseFolder, resumeFolder, folderChanged, folderStatus, onFolder, onDesign } from "./folder.js";
+import { readDesign, build, DESIGN_MD } from "./design.js";
 import { app, saveFile, sharePlan, readFile, importProjects } from "./transfer.js";
 import { partNames, retag } from "./tags.js";
 import { drawChips, isWriting, onWrite, stopWriting } from "./write.js";
@@ -132,7 +133,9 @@ function drawProjects() {
   $("projList").innerHTML = list().map(p => `<li><button data-p="${p.id}" aria-current="${p.id === store.current}"><b>${esc(p.name)}</b><small>${p.parts.length} osaa, ${p.wires.length} johtoa</small></button><button data-rm="${p.id}" aria-label="Poista ${esc(p.name)}">Poista</button></li>`).join("");
   $("rename").value = current()?.name || "";
 }
-$("proj").onclick = () => { drawProjects(); $("projDlg").showModal(); };
+// the user is in the middle of something that a new window or a reload would interrupt
+const busy = () => isWriting() || !!document.querySelector("dialog[open]") || /^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName);
+$("proj").onclick = () => { drawVersion(); drawProjects(); $("projDlg").showModal(); };
 $("projList").addEventListener("click", e => {
   const b = e.target.closest("button");
   if (b?.dataset.p) { setCurrent(b.dataset.p); save("open"); $("projDlg").close(); }
@@ -164,6 +167,46 @@ $("importFile").addEventListener("change", async () => {
   } catch (e) { toast(e.message); }
 });
 $("share").onclick = async () => { try { toast(await sharePlan(current())); } catch (e) { toast("Jakaminen ei onnistunut: " + e.message); } };
+
+// ---- a plan written by an AI ----
+let design = null;
+const sameName = d => list().find(p => p.name.trim().toLowerCase() === d.name.toLowerCase());
+function checkDesign() {
+  const raw = $("designText").value.trim();
+  let old = null, info = "", bad = false;
+  design = null;
+  if (raw) try {
+    design = readDesign(raw); old = sameName(design);
+    info = `${design.name}: ${design.parts.length} osaa, ${design.wires} johtoa.` + (old ? " Samanniminen projekti on jo olemassa. Päivitys korvaa sen osat, johdot ja kuvauksen. Osien paikat säilyvät." : "");
+  } catch (e) { info = e.message; bad = true; }
+  $("designInfo").textContent = info; $("designInfo").classList.toggle("bad", bad);
+  $("designNew").hidden = !design; $("designUpdate").hidden = !old;
+  $("designNew").classList.toggle("main", !old);
+}
+function openDesign(raw) { $("designText").value = raw; checkDesign(); $("projDlg").close(); $("designDlg").showModal(); }
+function useDesign(into) {
+  if (into) { if (into.id !== store.current) { setCurrent(into.id); save("open"); } }
+  else {
+    const starter = list().find(isStarter), taken = new Set(list().map(p => p.name));
+    let name = design.name, n = 2;
+    while (taken.has(name)) name = `${design.name} ${n++}`;
+    create(name);
+    if (starter) delete store.projects[starter.id];
+  }
+  const before = current().goal;
+  commit(p => build(p, design, autoColor)); // one step, so that undo takes the parts and wires back
+  if (current().goal !== before) touch(current());
+  $("designDlg").close();
+  select(null); fit();
+  toast(into ? "Projekti päivitetty." : "Projekti lisätty.");
+}
+$("designOpen").onclick = () => openDesign("");
+$("designText").addEventListener("input", checkDesign);
+$("designPaste").onclick = async () => { try { $("designText").value = await navigator.clipboard.readText(); checkDesign(); } catch (e) { $("designText").focus(); $("designInfo").textContent = "Selain ei antanut lukea leikepöytää. Paina tekstikenttää pitkään ja valitse Liitä."; } };
+$("designGuide").onclick = async () => { try { await navigator.clipboard.writeText(DESIGN_MD); $("designInfo").textContent = "Ohje kopioitu. Liitä se tekoälylle ja kerro, millaisen laitteen haluat."; } catch (e) { $("designInfo").textContent = "Kopiointi ei onnistunut: " + e.message; } };
+$("designNew").onclick = () => useDesign(null);
+$("designUpdate").onclick = () => useDesign(sameName(design));
+onDesign(raw => { if (busy()) return false; openDesign(raw); });
 
 // ---- folder and sync status ----
 function drawFolder() {
@@ -209,4 +252,24 @@ window.appBack = () => {
   if (d) d.close(); else if (isWriting()) stopWriting(); else if (document.body.dataset.sheet) sheet(null); else if (sel.kind) select(null); else return false;
   return true;
 };
-if (!app && "serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+
+// ---- newest version ----
+// Opening the app always loads the newest files (sw.js). But a phone often keeps a closed app in memory and shows the old page again,
+// so the app also looks for a new version whenever it comes back into view, and reloads itself. Everything is already saved then.
+async function drawVersion() {
+  const n = (window.caches ? await caches.keys().catch(() => []) : []).map(k => Number(k.match(/^kytkentapoyta-v(\d+)$/)?.[1] || 0));
+  $("version").textContent = n.length ? `Versio ${Math.max(...n)}` : "";
+}
+if (!app && "serviceWorker" in navigator) {
+  let back = false, stale = false;
+  const refresh = () => { if (stale && !document.querySelector("dialog[open]") && (document.hidden || !busy())) location.reload(); };
+  navigator.serviceWorker.addEventListener("controllerchange", () => { if (back) { stale = true; refresh(); } });
+  navigator.serviceWorker.register("sw.js").then(reg => {
+    document.addEventListener("visibilitychange", () => {
+      refresh(); // a new version may have come while the user was writing
+      if (document.hidden) return;
+      back = true;
+      reg.update().catch(() => {}); // no connection: the saved version is fine
+    });
+  }).catch(() => {});
+}

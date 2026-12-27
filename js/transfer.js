@@ -3,6 +3,7 @@
 import { store, list, canon, merge, save, setCurrent, slug, isStarter } from "./store.js";
 import { LIBRARY, pinOf } from "./parts.js";
 import { planMarkdown } from "./plan.js";
+import { DESIGN_MD } from "./design.js";
 
 export const app = window.AndroidApp || null;
 const FORMAT = "kytkentapoyta-projects", BASE = "kp-file-base-v1";
@@ -21,7 +22,7 @@ export function saveFile() {
 
 // returns what to tell the user, or "" when the system shows its own share window
 export async function sharePlan(p) {
-  const text = planMarkdown(p, p.folder);
+  const text = planMarkdown(p, p.folder) + "\n---\n\n" + DESIGN_MD;
   if (app) { app.shareText(p.name, text); return ""; }
   if (navigator.share && matchMedia("(pointer: coarse)").matches) { try { await navigator.share({ title: p.name, text }); } catch (e) { if (e.name !== "AbortError") throw e; } return ""; }
   await navigator.clipboard.writeText(text);

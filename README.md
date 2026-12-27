@@ -15,6 +15,17 @@ Suunnittele Arduino-kytkennät puhelimella tai tietokoneella. Tietokoneella sove
 
 Puhelimella tehdyt muutokset tulevat kansioon, kun sovellus on auki tietokoneella. Ilman Firebasea sovellus toimii yhdellä laitteella.
 
+## Tekstin kirjoittaminen napauttamalla
+
+Kun "Mitä laitteen pitää tehdä" -kenttä on auki, osan tai pinnin napautus lisää sen nimen tekstiin, esimerkiksi `[LED 2]` tai `[Arduino Uno: 13]`. Kentän alla on painikkeet yleisille sanoille, levyn pinneille ja pinnien asetuksille. Nimet muuttuvat tekstissä, kun osa nimetään uudelleen.
+
+## Suunnitelma tekoälyltä sovellukseen
+
+- **Tekstinä:** projektivalikko → "Liitä Clauden suunnitelma". Liitä tekoälyn antama teksti, niin sovellus piirtää osat ja johdot. "Kopioi ohje tekoälylle" antaa ohjeen, jolla mikä tahansa tekoäly osaa kirjoittaa suunnitelman.
+- **Kansion kautta:** kun tekoäly toimii samalla tietokoneella samassa kansiossa, se tallentaa suunnitelman paikkaan `to-app/<projekti>.json`. Avoinna oleva sovellus näyttää sen muutamassa sekunnissa ja kysyy, otetaanko se käyttöön.
+
+Samanniminen projekti voidaan päivittää: osat, joiden nimi ja tyyppi eivät muutu, pysyvät paikoillaan.
+
 ## Android-sovellus
 
 Kansiossa `android/` on kuori, joka pakkaa samat tiedostot APK:ksi. Kun selainversio muuttuu, sovellukseen tulevat samat muutokset, kun APK rakennetaan uudelleen. Sovellus ei tarvitse verkkoa eikä pyydä oikeuksia.
@@ -27,14 +38,16 @@ Kansiossa `android/` on kuori, joka pakkaa samat tiedostot APK:ksi. Kun selainve
 
 ## Projektien siirto tiedostona
 
-Projektivalikossa on "Vie tiedostoon" ja "Tuo tiedostosta". Tiedostossa ovat kaikki laitteen projektit. Jos projekti on jo laitteella, sovellus kysyy ensimmäisellä kerralla, korvataanko se. Sen jälkeen uudet tuonnit yhdistetään laitteella tehtyihin muutoksiin. "Jaa suunnitelma tekoälylle" antaa saman tekstin, jonka tietokone kirjoittaa tiedostoon `plan.md`.
+Projektivalikossa on "Vie tiedostoon" ja "Tuo tiedostosta". Tiedostossa ovat kaikki laitteen projektit. Jos projekti on jo laitteella, sovellus kysyy ensimmäisellä kerralla, korvataanko se. Sen jälkeen uudet tuonnit yhdistetään laitteella tehtyihin muutoksiin. "Jaa suunnitelma tekoälylle" antaa saman tekstin, jonka tietokone kirjoittaa tiedostoon `plan.md`, ja ohjeen muutosten palauttamiseen sovellukseen.
 
 ## Kansion sisältö
 
 | Tiedosto | Mitä siinä on |
 |---|---|
-| `AGENTS.md` | Ohjeet mille tahansa tekoälylle. Voit muokata tätä: sovellus ei kirjoita sitä yli. |
+| `AGENTS.md` | Ohjeet mille tahansa tekoälylle. Voit muokata tätä: sovellus ei kirjoita muokattua versiota yli. |
 | `CLAUDE.md` | Ohjaa Claude Coden lukemaan `AGENTS.md`:n |
+| `DESIGN.md` | Ohje tekoälylle: miten suunnitelma annetaan sovellukselle. Sovellus kirjoittaa tämän. |
+| `to-app/<projekti>.json` | Tekoälyn suunnitelma sovellukselle |
 | `<projekti>/plan.md` | Tavoite, osat, pinnit, kytkennät ja puuttuvat tiedot. Sovellus kirjoittaa tämän aina uudelleen. |
 | `<projekti>/plan.json` | Sama ohjelmille |
 | `<projekti>/code/` | Tekoälyn kirjoittama koodi. Sovellus ei koske tähän. |
@@ -43,5 +56,8 @@ Projektivalikossa on "Vie tiedostoon" ja "Tuo tiedostosta". Tiedostossa ovat kai
 
 - `js/parts.js` osat ja pinnit, `js/describe.js` niiden merkitys tekoälylle
 - `js/editor.js` piirtoalusta, `js/app.js` muu käyttöliittymä
+- `js/write.js` tekstin kirjoitus napauttamalla, `js/tags.js` osien nimet tekstissä
+- `js/design.js` tekoälyn suunnitelman luku ja osien sijoittelu
 - `js/plan.js` kansioon tallennettavat tekstit, `js/folder.js` kansioon kirjoitus
 - `js/store.js` projektit laitteella ja kahden version yhdistäminen, `js/sync.js` Firebase, `js/transfer.js` tiedostosiirto ja jakaminen
+- `sw.js` toiminta ilman verkkoa ja päivittyminen: nosta versionumeroa jokaisessa julkaisussa

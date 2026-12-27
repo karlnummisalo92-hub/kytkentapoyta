@@ -1,7 +1,9 @@
 // folder.js - writes every project into a folder on the computer, where Claude or another AI model reads it.
-// Works in Chrome and Edge on a computer. Only plan.md and plan.json are ever overwritten.
+// Works in Chrome and Edge on a computer. Only plan.md, plan.json and DESIGN.md are ever overwritten.
+// The other way round, an AI puts a plan for the app into the subfolder to-app.
 import { list, canon, isStarter } from "./store.js";
 import { planMarkdown, planJson, AGENTS_MD, CLAUDE_MD } from "./plan.js";
+import { DESIGN_MD } from "./design.js";
 
 export const supported = "showDirectoryPicker" in window && !window.AndroidApp && matchMedia("(any-pointer: fine)").matches;
 
@@ -73,6 +75,10 @@ async function projectDir(p) {
   return id && id !== p.id ? root.getDirectoryHandle(p.folder + "-" + p.id.slice(0, 4), { create: true }) : dir;
 }
 
+// AGENTS.md is written again only when nobody has changed the version that an older app wrote
+const OLD_AGENTS = [1515135335];
+const sum = s => { let h = 5381; for (const c of s) h = (h * 33 ^ c.charCodeAt(0)) >>> 0; return h; };
+
 async function writeAll() {
   if (busy) { again = true; return; }
   busy = true;
@@ -80,7 +86,8 @@ async function writeAll() {
     do {
       again = false;
       // the user may have changed these, so an existing file is left alone
-      for (const [name, text] of [["AGENTS.md", AGENTS_MD], ["CLAUDE.md", CLAUDE_MD]]) if (await readText(root, name) === null) await writeText(root, name, text);
+      for (const [name, text] of [["AGENTS.md", AGENTS_MD], ["CLAUDE.md", CLAUDE_MD]]) { const old = await readText(root, name); if (old === null || OLD_AGENTS.includes(sum(old))) await writeText(root, name, text); }
+      if (await readText(root, "DESIGN.md") !== DESIGN_MD) await writeText(root, "DESIGN.md", DESIGN_MD);
       for (const p of list()) {
         const json = canon(p);
         if (written[p.id] === json || (isStarter(p) && !written[p.id])) continue;
@@ -98,4 +105,30 @@ async function writeAll() {
     else if (e.name === "NotFoundError") set("error", "Kansiota ei löydy. Onko se siirretty tai poistettu? Valitse kansio uudelleen.");
     else set("error", "Kansioon tallennus epäonnistui: " + e.message);
   } finally { busy = false; }
+}
+
+// ---- plans from an AI ----
+let offer = null, looking = false;
+const SEEN = "kp-to-app-seen";
+const seen = () => { try { return JSON.parse(localStorage.getItem(SEEN)) || {}; } catch (e) { return {}; } };
+
+// f(text) shows the plan to the user and returns false when it cannot do it right now
+export function onDesign(f) { offer = f; if (supported) setInterval(look, 3000); }
+
+async function look() {
+  if (looking || !offer || !root || status.state !== "ok" || document.hidden) return;
+  looking = true;
+  try {
+    const dir = await root.getDirectoryHandle("to-app"), done = seen();
+    for await (const [name, h] of dir.entries()) {
+      if (h.kind !== "file" || !/\.json$/i.test(name)) continue;
+      const f = await h.getFile();
+      if (done[name] === f.lastModified || f.size > 2e6 || Date.now() - f.lastModified < 1500) continue; // seen already, or still being written
+      if (offer(await f.text()) === false) break;
+      done[name] = f.lastModified;
+      localStorage.setItem(SEEN, JSON.stringify(done));
+      break; // one at a time
+    }
+  } catch (e) { /* no such folder yet, or the folder is not available now; writing tells about that */ }
+  finally { looking = false; }
 }

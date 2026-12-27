@@ -136,6 +136,8 @@ Each subfolder that contains a \`plan.md\` is one project.
 |---|---|---|
 | \`<project>/plan.md\` | Goal, parts, pins and connections. Explains its own notation. | The app. Never edit it: the app overwrites it. |
 | \`<project>/plan.json\` | The same content for programs. | The app. Never edit it. |
+| \`DESIGN.md\` | How to give the app a new plan or a changed plan. | The app. Never edit it. |
+| \`to-app/<project>.json\` | A plan that you made for the app. | You. The app reads it and asks the user whether to use it. |
 | \`<project>/code/<project>/<project>.ino\` | The Arduino code. \`<project>\` is the exact name of the project's folder, all three times. | You. The app never touches \`code/\`. |
 
 If \`plan.md\` and \`plan.json\` differ, follow \`plan.md\`. If the user has not said which project they mean and there is more than one, ask.
@@ -154,9 +156,13 @@ If \`plan.md\` and \`plan.json\` differ, follow \`plan.md\`. If the user has not
 5. Compile it with \`arduino-cli\`, if that is installed, using the board identifier (FQBN) from \`plan.md\`. Fix the errors. If you could not compile it, say so.
 6. Ask for permission before you upload code to a board.
 
+## Designing in the app for the user
+
+When the user asks you to design a device, or to change the parts or the wiring, read \`DESIGN.md\` and write the plan to \`to-app/<project>.json\`. If the app is open on this computer, it shows the plan to the user within a few seconds. To change a plan again, write the same file again. The new \`plan.md\` appears only after the user has accepted the plan in the app.
+
 ## Rules
 
-- Use only the parts, pins and connections in \`plan.md\`. If the code needs a different wiring, tell the user what to change in the app. Do not silently assume it.
+- Use only the parts, pins and connections in \`plan.md\`. If the code needs a different wiring, tell the user what to change, or offer to send the change to the app (see \`DESIGN.md\`). Do not silently assume it.
 - Take pin numbers from the column "In code". Define each one once, as a named constant at the top of the code.
 - Do not guess the exact model of a part when it affects the code. Ask the user, who can send you a photo of it.
 - Name the libraries that the code needs.

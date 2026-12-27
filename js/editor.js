@@ -93,7 +93,7 @@ function markPending() {
 }
 
 // ---- history ----
-function commit(change) {
+export function commit(change) {
   const p = current();
   if (!p) return;
   const before = JSON.stringify([p.parts, p.wires]);
@@ -168,8 +168,8 @@ export function removeSelected() {
 
 export function setWireColor(id, color) { commit(p => { p.wires.find(w => w.id === id).color = color; }); }
 
-function autoColor(p, a, b) {
-  const kinds = [a, b].map(e => pinKind(pinOf(partOf(e.p), e.pin).label));
+export function autoColor(p, a, b) {
+  const kinds = [a, b].map(e => pinKind(pinOf(p.parts.find(x => x.id === e.p), e.pin).label));
   if (kinds.includes("gnd")) return COLORS[1];
   if (kinds.includes("power")) return COLORS[0];
   const free = COLORS.slice(2), used = p.wires.filter(w => free.includes(w.color)).length;

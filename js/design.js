@@ -1,0 +1,200 @@
+// design.js - a plan that an AI model wrote as text: reads it, checks it and places its parts.
+// The text format is explained to the AI in DESIGN_MD at the end of this file.
+import { LIBRARY, defOf, pinOf, pinKind } from "./parts.js";
+import { infoOf, meaningOf } from "./describe.js";
+import { flat, partNames } from "./tags.js";
+import { newId } from "./store.js";
+
+const FORMAT = "kytkentapoyta-design";
+const text = (v, max) => typeof v === "string" || typeof v === "number" ? String(v).trim().slice(0, max) : "";
+
+// ---- reading ----
+function parse(raw) {
+  const s = raw.slice(raw.indexOf("{"), raw.lastIndexOf("}") + 1); // the text around it does not matter
+  // some programs change quotation marks and spaces when text is copied
+  for (const t of [s, s.replace(/[\u201c\u201d\u201e]/g, '"').replace(/\u00a0/g, " ")]) try { return JSON.parse(t); } catch (e) { /* try the next one */ }
+  throw new Error("Teksti ei ole kokonainen suunnitelma. Kopioi koko lohko alusta loppuun, aaltosulkeet mukaan lukien.");
+}
+
+// "13", "d13", "3v3" ... -> the pin's own name in the app
+function findPin(x, name) {
+  const pins = defOf(x).pins, same = (a, b) => a.toLowerCase() === b.toLowerCase();
+  const tries = [name, name.replace(/^D(?=\d+$)/i, ""), "D" + name, { "3V3": "3.3V", "3.3V": "3V3" }[name.toUpperCase()] || name];
+  for (const t of tries) { const q = pins.find(k => k.id === t) || pins.find(k => same(k.id, t)); if (q) return q.id; }
+  return null;
+}
+
+// Returns { name, goal, parts, nets, wires } or throws an Error that lists everything that is wrong.
+export function readDesign(raw) {
+  const d = parse(String(raw)), wrong = [];
+  if (d.format !== FORMAT || !Array.isArray(d.parts)) throw new Error("Tämä ei ole Kytkentäpöydän suunnitelma.");
+  if (d.parts.length > 200 || (d.connections || []).length > 1000) throw new Error("Suunnitelma on liian suuri.");
+  const byName = new Map(), parts = [];
+  for (const q of d.parts) {
+    const name = flat(text(q?.name, 60)), known = Object.prototype.hasOwnProperty.call(LIBRARY, q?.type);
+    const pins = Array.isArray(q?.pins) ? q.pins.map(s => text(s, 12)).filter(Boolean).slice(0, 60) : [];
+    if (!name) { wrong.push("Yhdeltä osalta puuttuu nimi."); continue; }
+    if (byName.has(name)) { wrong.push(`Kahdella osalla on sama nimi "${name}".`); continue; }
+    if (!known && !pins.length) wrong.push(`Osan "${name}" tyyppiä "${text(q.type, 40)}" ei ole, eikä sille ole annettu pinnejä.`);
+    const x = { name, type: known ? q.type : "custom", value: text(q.value, 80), note: text(q.task, 1000), ...(known ? {} : { pins: pins.length ? pins : ["1"] }) };
+    byName.set(name, x); parts.push(x);
+  }
+  const names = [...byName.keys()].sort((a, b) => b.length - a.length);
+  let nets = []; // each net is a Map "part\npin" -> { part, pin }; lists that share a pin are the same net
+  for (const group of d.connections || []) {
+    const ends = [];
+    for (const e of Array.isArray(group) ? group : []) {
+      const s = flat(text(e, 100)), part = names.find(n => s.startsWith(n + ":")), pin = part && findPin(byName.get(part), s.slice(part.length + 1).trim());
+      if (!part) wrong.push(`Johdon pää "${s}" ei ole minkään osan pinni.`);
+      else if (!pin) wrong.push(`Osassa "${part}" ei ole pinniä "${s.slice(part.length + 1).trim()}". Pinnit: ${defOf(byName.get(part)).pins.map(q => q.id).join(", ")}.`);
+      else ends.push({ part, pin });
+    }
+    if (ends.length < 2 && !wrong.length) wrong.push("Yhdessä kytkennässä on vain yksi pinni.");
+    let net = new Map(ends.map(e => [e.part + "\n" + e.pin, e]));
+    nets = nets.filter(o => { const joined = [...net.keys()].some(k => o.has(k)); if (joined) net = new Map([...o, ...net]); return !joined; });
+    nets.push(net);
+  }
+  if (wrong.length) throw new Error(wrong.slice(0, 12).join("\n"));
+  nets = nets.map(n => [...n.values()]).filter(n => n.length > 1);
+  return { name: flat(text(d.name, 60)) || "Clauden suunnitelma", goal: typeof d.goal === "string" ? d.goal.slice(0, 20000) : "", parts, nets, wires: nets.reduce((s, n) => s + n.length - 1, 0) };
+}
+
+// Puts the design into project p. Parts that keep their name and type keep their place, and also what the design does not mention.
+export function build(p, d, colorOf) {
+  const names = partNames(p), old = new Map(p.parts.map(x => [names.get(x.id), x])), oldWires = p.wires, ids = new Map();
+  p.parts = d.parts.map(q => {
+    const o = old.get(q.name)?.type === q.type ? old.get(q.name) : null, id = o?.id || newId();
+    ids.set(q.name, id);
+    return { id, type: q.type, label: q.name, value: q.value || o?.value || "", note: q.note || o?.note || "", x: o ? o.x : null, y: o ? o.y : null, ...(q.pins ? { pins: q.pins } : {}) };
+  });
+  const nets = d.nets.map(n => n.map(e => ({ p: ids.get(e.part), pin: e.pin })));
+  p.wires = nets.flatMap(([a, ...rest]) => rest.map(b => ({ a, b }))); // only for placing the parts
+  place(p);
+  p.wires = [];
+  for (const net of nets) join(p, net, oldWires, colorOf);
+  p.goal = d.goal || p.goal;
+}
+
+// Joins the pins of one net with the shortest wires. The user's own wires stay when they are inside the net.
+function join(p, net, oldWires, colorOf) {
+  const index = e => net.findIndex(n => n.p === e.p && n.pin === e.pin), group = net.map((e, i) => i);
+  const merge = (i, j) => { const from = group[j], to = group[i]; group.forEach((g, k) => { if (g === from) group[k] = to; }); };
+  for (const w of oldWires) { const i = index(w.a), j = index(w.b); if (i >= 0 && j >= 0) { p.wires.push(w); merge(i, j); } }
+  const at = net.map(e => { const x = p.parts.find(q => q.id === e.p), q = pinOf(x, e.pin); return [x.x + q.x, x.y + q.y]; });
+  const pairs = net.flatMap((_, i) => net.slice(i + 1).map((_, k) => [i, i + 1 + k])).map(([i, j]) => [Math.hypot(at[i][0] - at[j][0], at[i][1] - at[j][1]), i, j]).sort((a, b) => a[0] - b[0]);
+  for (const [, i, j] of pairs) if (group[i] !== group[j]) { p.wires.push({ id: newId(), a: net[i], b: net[j], color: colorOf(p, net[i], net[j]) }); merge(i, j); }
+}
+
+// ---- placing ----
+// The board is in the middle. Every other part goes to the side of the board where its signal pin is, in the order of the pins,
+// and a part that is joined through another part (an LED behind its resistor) goes one row further out.
+const ROW = 70, GAP = 45, WIDEST = 1100;
+const snap = v => Math.round(v / 10) * 10;
+
+function place(p) {
+  const todo = p.parts.filter(x => x.x === null);
+  if (!todo.length) return;
+  const byId = new Map(p.parts.map(x => [x.id, x])), used = x => p.wires.filter(w => w.a.p === x.id || w.b.p === x.id).length;
+  const boards = p.parts.filter(x => infoOf(x).fqbn), hub = (boards.length ? boards : p.parts).reduce((a, b) => used(b) > used(a) ? b : a);
+  if (hub.x === null) hub.x = hub.y = 0;
+  const H = defOf(hub), signal = e => pinKind(pinOf(byId.get(e.p), e.pin).label) === "signal";
+  const at = new Map([[hub.id, null]]); // id -> { side, along, level }
+
+  const walk = onlySignals => {
+    for (const queue = [...at.keys()]; queue.length;) {
+      const id = queue.shift(), me = at.get(id), found = new Map();
+      for (const w of p.wires) {
+        const [mine, other] = w.a.p === id ? [w.a, w.b] : w.b.p === id ? [w.b, w.a] : [];
+        if (!mine || at.has(other.p) || (onlySignals && !(signal(mine) && signal(other)))) continue;
+        if (!found.has(other.p)) found.set(other.p, []);
+        found.get(other.p).push(pinOf(byId.get(id), mine.pin));
+      }
+      for (const [other, pins] of found) {
+        if (me) at.set(other, { side: me.side, along: me.along + pins[0].x / 100, level: me.level + 1 });
+        else {
+          const count = s => pins.filter(q => q.side === s).length, side = pins.map(q => q.side).reduce((a, b) => count(b) > count(a) ? b : a);
+          const on = pins.filter(q => q.side === side).map(q => side === "t" || side === "b" ? q.x : q.y);
+          at.set(other, { side, along: on.reduce((a, b) => a + b, 0) / on.length, level: 0 });
+        }
+        queue.push(other);
+      }
+    }
+  };
+  walk(true); walk(false);
+  for (const x of p.parts) if (!at.has(x.id)) at.set(x.id, { side: "b", along: H.w / 2, level: 3 });
+
+  const placed = p.parts.filter(x => x.x !== null);
+  for (const side of ["t", "b", "l", "r"]) {
+    const flatRow = side === "t" || side === "b", out = side === "t" || side === "l" ? -1 : 1;
+    const long = x => flatRow ? defOf(x).w : defOf(x).h + 30, deep = x => flatRow ? defOf(x).h + 20 : defOf(x).w;
+    const mine = todo.filter(x => at.get(x.id)?.side === side), rows = [];
+    for (const level of [...new Set(mine.map(x => at.get(x.id).level))].sort((a, b) => a - b)) {
+      const all = mine.filter(x => at.get(x.id).level === level).sort((a, b) => at.get(a.id).along - at.get(b.id).along);
+      const n = Math.ceil(all.reduce((s, x) => s + long(x) + GAP, 0) / (flatRow ? WIDEST : 700));
+      for (let i = 0; i < n; i++) rows.push(all.filter((x, k) => k % n === i));
+    }
+    let edge = out < 0 ? 0 : flatRow ? H.h : H.w;
+    for (const row of rows) {
+      let end = -Infinity;
+      const start = row.map(x => { const s = Math.max(at.get(x.id).along - long(x) / 2, end + GAP); end = s + long(x); return s; });
+      const shift = row.reduce((s, x, i) => s + at.get(x.id).along - long(x) / 2 - start[i], 0) / row.length;
+      edge += out * ROW;
+      row.forEach((x, i) => {
+        const d = defOf(x), along = start[i] + shift, away = out < 0 ? edge - (flatRow ? d.h : d.w) : edge;
+        x.x = snap(hub.x + (flatRow ? along : away)); x.y = snap(hub.y + (flatRow ? away : along));
+        // rows of two sides can meet at a corner of the board, and an old part can be in the way
+        const hits = () => placed.some(o => { const e = defOf(o); return x.x < o.x + e.w + 30 && x.x + d.w + 30 > o.x && x.y < o.y + e.h + 40 && x.y + d.h + 40 > o.y; });
+        for (let k = 0; hits() && k < 300; k++) if (flatRow) x.y += out * 20; else x.x += out * 20;
+        placed.push(x);
+      });
+      edge += out * Math.max(...row.map(deep));
+    }
+  }
+}
+
+// ---- what the AI is told ----
+const row = ([type, d]) => `| \`${type}\` | ${infoOf({ type }).en} | ${d.pins.map(q => `\`${q.id}\``).join(" ")} |`;
+
+export const DESIGN_MD = `# How to send a plan to the drawing app
+
+You can design a project, or change one, and give it to the user as text. The user pastes the text into the app "Kytkentäpöytä" (Projects menu → "Liitä Clauden suunnitelma"). The app draws the parts and the wires. The user can then change them.
+
+Give the text as one JSON code block:
+
+\`\`\`json
+{
+  "format": "${FORMAT}",
+  "name": "Ovivalo",
+  "goal": "Sytytä [LED 1], kun painetaan [Painike]. Käytä pinnissä [Arduino Uno: 2] asetusta INPUT_PULLUP.",
+  "parts": [
+    { "name": "Arduino Uno", "type": "uno" },
+    { "name": "Vastus 1", "type": "resistor", "value": "220 Ω" },
+    { "name": "LED 1", "type": "led", "value": "punainen", "task": "Palaa, kun painiketta painetaan." },
+    { "name": "Painike", "type": "button" }
+  ],
+  "connections": [
+    ["Arduino Uno: 8", "Vastus 1: 1"],
+    ["Vastus 1: 2", "LED 1: A"],
+    ["Arduino Uno: 2", "Painike: 1"],
+    ["Arduino Uno: GND", "LED 1: K", "Painike: 2"]
+  ]
+}
+\`\`\`
+
+## Rules
+
+- Always write the whole project: every part and every connection. What is missing from the text is removed from the drawing.
+- "name" of the project: to change an existing project, use exactly the same name. The app then offers to update it, and parts that keep their name and type also keep their place.
+- "goal": what the device must do, in plain words and in the user's language. Write a part as \`[part name]\` and a pin as \`[part name: pin name]\`.
+- "parts": every name is unique. "type" is one from the table below. "value" (size, colour, model, number of LEDs) and "task" (what the part does) are optional.
+- A part that is not in the table: \`"type": "custom"\` and \`"pins": ["VCC", "GND", "OUT"]\` with the texts printed on the part, at most 12 characters each. Use the exact model as the name.
+- "connections": each inner list is one electrical point. All pins in it are joined to each other. Write a pin as \`part name: pin name\`, with a pin name from the table. \`GND_2\` is the second pin marked GND.
+- Include everything that the real circuit needs, for example series resistors, a common ground and a separate power supply for motors and LED strips.
+- Do not give positions. The app places the parts.
+
+## Part types
+
+| Type | What it is | Pins |
+|---|---|---|
+${Object.entries(LIBRARY).filter(([, d]) => !d.bus).map(row).join("\n")}
+`;

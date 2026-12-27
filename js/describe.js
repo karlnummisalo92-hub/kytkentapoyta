@@ -5,6 +5,10 @@ const COMMON = {
   GND: "ground, 0 V", VCC: "supply voltage input", VDD: "supply voltage input", "5V": "5 V supply", "3V3": "3.3 V supply", "3.3V": "3.3 V supply",
   SDA: "I2C data", SCL: "I2C clock"
 };
+const STRIP = {
+  "5V": "5 V supply; the same conductor at both ends of the strip", "12V": "12 V supply; the same conductor at both ends of the strip", GND: "ground; the same conductor at both ends of the strip",
+  DIN: "data input, at the start of the strip", DOUT: "data output, at the end of the strip, for the next strip", BIN: "backup data input, at the start of the strip", BOUT: "backup data output, at the end of the strip"
+};
 const TWO_WAY = { 1: "terminal 1 (no polarity)", 2: "terminal 2 (no polarity)" };
 const SUPPLY_OUT = { "5V": "5 V supply output", "3V3": "3.3 V supply output", "3.3V": "3.3 V supply output", RST: "reset, active low", RESET: "reset, active low" };
 
@@ -22,7 +26,11 @@ const INFO = {
 
   led: { en: "single LED", pins: { A: "anode (+)", K: "cathode (-)" } },
   rgbled: { en: "RGB LED with a common pin", ask: "common cathode or common anode", pins: { R: "red", G: "green", B: "blue", COM: "common pin; the value column says whether it is common cathode or common anode" } },
-  ws2812: { en: "WS2812B addressable LED strip", ask: "number of LEDs", pins: { DIN: "data input" } },
+  ws2812: { en: "WS2812B addressable RGB LED strip, 5 V supply", ask: "number of LEDs", pins: STRIP },
+  ws2811: { en: "WS2811 addressable RGB LED strip, 12 V supply; usually one chip controls 3 LEDs together", ask: "number of LEDs, and how many LEDs one chip controls", pins: STRIP },
+  ws2813: { en: "WS2813 addressable RGB LED strip with a backup data line, 5 V supply", ask: "number of LEDs", pins: STRIP },
+  ws2815: { en: "WS2815 addressable RGB LED strip with a backup data line, 12 V supply", ask: "number of LEDs", pins: STRIP },
+  sk6812: { en: "SK6812 addressable RGBW LED strip (four color channels), 5 V supply", ask: "number of LEDs", pins: STRIP },
   lcd: { en: "16x2 character LCD with an I2C backpack" },
   oled: { en: "0.96 inch OLED display, I2C" },
   hcsr04: { en: "HC-SR04 ultrasonic distance sensor", pins: { TRIG: "trigger input of the sensor", ECHO: "echo output of the sensor, at the sensor's supply voltage" } },
