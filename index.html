@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="fi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<title>Kytkentäpöytä</title>
+<meta name="description" content="Suunnittele Arduino-kytkennät puhelimella tai tietokoneella ja anna tekoälyn kirjoittaa koodi.">
+<meta name="theme-color" content="#0f3d42">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <button id="proj" aria-haspopup="dialog"><span id="projName"></span></button>
+  <span class="gap"></span>
+  <button id="folder" class="chip" hidden></button>
+  <button id="sync" class="chip"></button>
+</header>
+
+<aside id="palette" aria-label="Osat">
+  <div class="head"><input id="search" type="search" placeholder="Etsi osaa" aria-label="Etsi osaa"><button class="close" data-close>Sulje</button></div>
+  <div id="parts"></div>
+  <button id="customOpen" class="wide">Lisää oma komponentti</button>
+</aside>
+
+<main>
+  <svg id="cv" role="application" aria-label="Piirtoalusta"></svg>
+  <p id="start">Lisää ensin kehityslevy ja sen jälkeen muut osat.</p>
+  <div id="hint" role="status" hidden></div>
+  <p id="folderMsg" hidden></p>
+  <div id="selbar" hidden><b id="selname"></b><button id="selEdit">Tiedot</button><button id="selDel">Poista</button></div>
+  <div id="tools">
+    <button id="undo" aria-label="Kumoa"><svg viewBox="0 0 24 24"><path d="M9 7L4 12l5 5M4 12h10a6 6 0 0 1 0 12" transform="translate(0 -3)"/></svg></button>
+    <button id="redo" aria-label="Tee uudelleen"><svg viewBox="0 0 24 24"><path d="M15 7l5 5-5 5M20 12H10a6 6 0 0 0 0 12" transform="translate(0 -3)"/></svg></button>
+    <button id="zout" aria-label="Loitonna"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+    <button id="zin" aria-label="Lähennä"><svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg></button>
+    <button id="zfit" aria-label="Näytä kaikki"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+  </div>
+</main>
+
+<aside id="side" aria-label="Projektin tiedot">
+  <div class="head only-phone"><b>Projektin tiedot</b><button class="close" data-close>Sulje</button></div>
+  <section id="selected"></section>
+  <button id="del" class="only-selected">Poista valittu</button>
+  <section>
+    <h2><label for="goal">Mitä laitteen pitää tehdä</label></h2>
+    <textarea id="goal" rows="7" maxlength="20000" placeholder="Kirjoita omin sanoin. Esim. Kastele kasvi 5 sekuntia, kun multa on kuiva, mutta enintään kerran tunnissa. Näytä kosteus näytöllä."></textarea>
+  </section>
+  <section>
+    <h2>Johdot <span id="wireCount"></span></h2>
+    <ul id="wires"></ul>
+  </section>
+</aside>
+
+<nav>
+  <button data-open="palette" aria-expanded="false">Lisää osa</button>
+  <button data-open="side" aria-expanded="false">Projektin tiedot</button>
+</nav>
+
+<dialog id="projDlg">
+  <h2>Projektit</h2>
+  <ul id="projList"></ul>
+  <label>Avoimen projektin nimi<input id="rename" maxlength="60"></label>
+  <form id="newForm"><label>Uusi projekti<input id="newName" maxlength="60" placeholder="esim. Kasvihuoneen kastelu"></label><button class="main">Luo projekti</button></form>
+  <form method="dialog"><button>Sulje</button></form>
+</dialog>
+
+<dialog id="customDlg">
+  <form method="dialog" id="customForm">
+    <h2>Oma komponentti</h2>
+    <p class="muted">Jos et tunnista osaa, näytä siitä kuva Claudelle ja kysy nimi ja pinnit.</p>
+    <label>Nimi<input id="customName" maxlength="60" required></label>
+    <label>Pinnit pilkuilla erotettuna<input id="customPins" placeholder="VCC, GND, OUT" required></label>
+    <div class="row"><button type="button" onclick="this.closest('dialog').close()">Peruuta</button><button class="main">Lisää</button></div>
+  </form>
+</dialog>
+
+<dialog id="syncDlg">
+  <h2>Synkronointi</h2>
+  <p id="syncText"></p>
+  <div class="row"><button id="signout" hidden>Kirjaudu ulos</button><button id="signin" class="main" hidden>Kirjaudu Googlella</button></div>
+  <form method="dialog"><button>Sulje</button></form>
+</dialog>
+
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

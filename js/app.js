@@ -1,0 +1,177 @@
+// app.js - everything around the drawing surface: part list, project panel, project menu, folder and sync status.
+import { store, current, list, create, createStarter, remove, setCurrent, touch, save, onChange } from "./store.js";
+import { LIBRARY, CATEGORIES, defOf, pinOf } from "./parts.js";
+import { esc, partSvg, render, fit, addPart, select, sel, onSelect, removeSelected, setWireColor, undoStep, redoStep, canUndo, canRedo, zoomMiddle, COLORS } from "./editor.js";
+import { initFolder, chooseFolder, resumeFolder, folderChanged, folderStatus, onFolder } from "./folder.js";
+import { initSync, signIn, signOut, syncChanged, syncStatus, onSync, configured } from "./sync.js";
+
+const $ = id => document.getElementById(id);
+const clock = t => new Date(t).toLocaleTimeString("fi-FI", { hour: "2-digit", minute: "2-digit" });
+
+// ---- part list ----
+function thumb(d) { return `<svg viewBox="-16 -10 ${d.w + 32} ${d.h + 20}" aria-hidden="true">${partSvg(d)}</svg>`; }
+function drawPalette() {
+  const q = $("search").value.trim().toLowerCase();
+  const html = CATEGORIES.map(c => {
+    const items = Object.entries(LIBRARY).filter(([, d]) => d.cat === c && (!q || (d.name + " " + c).toLowerCase().includes(q)));
+    return items.length ? `<h3>${esc(c)}</h3><div class="grid">${items.map(([k, d]) => `<button class="tile" data-type="${k}">${thumb(d)}<span>${esc(d.name)}</span></button>`).join("")}</div>` : "";
+  }).join("");
+  $("parts").innerHTML = html || `<p class="muted">Ei osumia. Voit lisätä osan itse alla olevasta painikkeesta.</p>`;
+}
+$("search").addEventListener("input", drawPalette);
+
+// click adds to the middle; with a mouse the part can also be dragged to its place
+let ghost = null, dropped = false;
+$("parts").addEventListener("pointerdown", e => {
+  const b = e.target.closest(".tile");
+  if (!b || e.pointerType !== "mouse" || e.button) return;
+  e.preventDefault();
+  const start = { x: e.clientX, y: e.clientY };
+  dropped = false;
+  const move = m => {
+    if (!ghost && Math.hypot(m.clientX - start.x, m.clientY - start.y) > 6) { ghost = document.createElement("div"); ghost.className = "ghost"; ghost.innerHTML = thumb(LIBRARY[b.dataset.type]); document.body.append(ghost); }
+    if (ghost) ghost.style.translate = `${m.clientX}px ${m.clientY}px`;
+  };
+  const end = m => {
+    removeEventListener("pointermove", move); removeEventListener("pointerup", end); removeEventListener("pointercancel", end);
+    if (!ghost) return;
+    ghost.remove(); ghost = null; dropped = true;
+    if (m.type === "pointerup" && document.elementFromPoint(m.clientX, m.clientY)?.closest("#cv")) addPart(b.dataset.type, { x: m.clientX, y: m.clientY });
+  };
+  addEventListener("pointermove", move); addEventListener("pointerup", end); addEventListener("pointercancel", end);
+});
+$("parts").addEventListener("click", e => {
+  const b = e.target.closest(".tile");
+  if (dropped) { dropped = false; return; }
+  if (b) { addPart(b.dataset.type); sheet(null); }
+});
+
+$("customOpen").onclick = () => { $("customName").value = ""; $("customPins").value = ""; $("customDlg").showModal(); };
+$("customForm").addEventListener("submit", e => {
+  const name = $("customName").value.trim(), pins = $("customPins").value.split(/[,;\n]+/).map(s => s.trim().slice(0, 12)).filter(Boolean).slice(0, 60);
+  if (!name || !pins.length) { e.preventDefault(); return; }
+  addPart("custom", null, { name, pins });
+  sheet(null);
+});
+
+// ---- phone: panels open as sheets from below ----
+function sheet(name) {
+  document.body.dataset.sheet = name || "";
+  document.querySelectorAll("[data-open]").forEach(b => b.setAttribute("aria-expanded", b.dataset.open === name));
+}
+document.querySelectorAll("[data-open]").forEach(b => { b.onclick = () => sheet(document.body.dataset.sheet === b.dataset.open ? null : b.dataset.open); });
+document.querySelectorAll("[data-close]").forEach(b => { b.onclick = () => sheet(null); });
+
+// ---- project panel ----
+const pinName = (p, e) => { const x = p.parts.find(q => q.id === e.p); return x ? `${x.label} · ${pinOf(x, e.pin)?.label || e.pin}` : ""; };
+
+function drawSelection() {
+  const p = current(), box = $("selected");
+  if (!p || !sel.kind) { box.innerHTML = ""; $("selbar").hidden = true; return; }
+  $("selbar").hidden = false;
+  if (sel.kind === "part") {
+    const x = p.parts.find(q => q.id === sel.id);
+    $("selname").textContent = x.label;
+    box.innerHTML = `<h2>Valittu osa</h2><p class="muted">${esc(x.type === "custom" ? "Oma komponentti" : defOf(x).name)}</p>
+      <label>Nimi<input data-f="label" value="${esc(x.label)}" maxlength="60"></label>
+      <label>Arvo tai malli<input data-f="value" value="${esc(x.value)}" maxlength="80" placeholder="esim. ${esc(defOf(x).value || "piirin merkinnät")}"></label>
+      <label>Mitä tämä osa tekee<textarea data-f="note" rows="3" maxlength="1000" placeholder="esim. syttyy, kun ovi on auki">${esc(x.note)}</textarea></label>`;
+    box.querySelectorAll("[data-f]").forEach(i => i.addEventListener("input", () => {
+      const live = current()?.parts.find(q => q.id === x.id);
+      if (!live) return;
+      live[i.dataset.f] = i.dataset.f === "label" ? i.value.trim() || defOf(live).name : i.value;
+      touch(current());
+    }));
+  } else {
+    const w = p.wires.find(q => q.id === sel.id);
+    $("selname").textContent = "Johto";
+    box.innerHTML = `<h2>Valittu johto</h2><p>${esc(pinName(p, w.a))}<br>${esc(pinName(p, w.b))}</p><div class="colors">${COLORS.map(c => `<button style="--c:${c}" data-c="${c}" aria-label="Väri ${c}" aria-pressed="${c === w.color}"></button>`).join("")}</div>`;
+    box.querySelectorAll("[data-c]").forEach(b => { b.onclick = () => { setWireColor(w.id, b.dataset.c); drawSelection(); }; });
+  }
+}
+onSelect(drawSelection);
+$("del").onclick = $("selDel").onclick = removeSelected;
+$("selEdit").onclick = () => sheet("side");
+
+$("goal").addEventListener("input", () => { const p = current(); if (p) { p.goal = $("goal").value; touch(p); } });
+
+function drawWires(p) {
+  $("wireCount").textContent = p?.wires.length || "";
+  $("wires").innerHTML = p?.wires.length
+    ? p.wires.map(w => `<li><button data-w="${w.id}"><i style="background:${esc(w.color)}"></i><span>${esc(pinName(p, w.a))}<br>${esc(pinName(p, w.b))}</span></button></li>`).join("")
+    : `<li class="muted">Vedä pinnistä toiseen tai napauta pinnejä vuorotellen.</li>`;
+}
+$("wires").addEventListener("click", e => { const b = e.target.closest("[data-w]"); if (b) { select("wire", b.dataset.w); sheet(null); } });
+
+function drawAll(why) {
+  const p = current();
+  $("projName").textContent = p?.name || "";
+  $("undo").disabled = !canUndo(); $("redo").disabled = !canRedo();
+  if ($("goal") !== document.activeElement || why !== "edit") $("goal").value = p?.goal || "";
+  drawWires(p);
+  if (!$("selected").contains(document.activeElement) || why !== "edit") drawSelection();
+  else if (sel.kind === "part") $("selname").textContent = p.parts.find(x => x.id === sel.id)?.label || "";
+}
+onChange(why => { drawAll(why); folderChanged(); if (why === "edit") syncChanged(); });
+
+$("undo").onclick = undoStep; $("redo").onclick = redoStep;
+$("zin").onclick = () => zoomMiddle(1.25); $("zout").onclick = () => zoomMiddle(0.8); $("zfit").onclick = fit;
+
+// ---- projects ----
+function drawProjects() {
+  $("projList").innerHTML = list().map(p => `<li><button data-p="${p.id}" aria-current="${p.id === store.current}"><b>${esc(p.name)}</b><small>${p.parts.length} osaa, ${p.wires.length} johtoa</small></button><button data-rm="${p.id}" aria-label="Poista ${esc(p.name)}">Poista</button></li>`).join("");
+  $("rename").value = current()?.name || "";
+}
+$("proj").onclick = () => { drawProjects(); $("projDlg").showModal(); };
+$("projList").addEventListener("click", e => {
+  const b = e.target.closest("button");
+  if (b?.dataset.p) { setCurrent(b.dataset.p); save("open"); $("projDlg").close(); }
+  if (b?.dataset.rm) {
+    const p = store.projects[b.dataset.rm];
+    if (!confirm(`Poistetaanko "${p.name}" kaikilta laitteilta? Tietokoneen kansioon tallennetut tiedostot ja koodi jäävät.`)) return;
+    remove(p.id);
+    if (!current()) createStarter();
+    drawProjects();
+  }
+});
+$("rename").addEventListener("change", () => { const p = current(), n = $("rename").value.trim(); if (p && n && n !== p.name) { p.name = n; touch(p); drawProjects(); } });
+$("newForm").addEventListener("submit", e => { e.preventDefault(); const n = $("newName").value.trim(); if (!n) return; create(n); $("newName").value = ""; $("projDlg").close(); });
+
+// ---- folder and sync status ----
+function drawFolder() {
+  const s = folderStatus(), b = $("folder");
+  b.hidden = s.state === "unsupported";
+  b.dataset.state = s.state;
+  b.textContent = { none: "Valitse tallennuskansio", ask: "Jatka kansioon tallennusta", ok: `Kansio ${s.name}${s.at ? ", " + clock(s.at) : ""}`, error: "Kansio ei toimi" }[s.state] || "";
+  b.title = s.msg || (s.state === "ok" ? "Suunnitelmat tallentuvat tähän kansioon. Vaihda kansio napsauttamalla." : "");
+  $("folderMsg").textContent = s.msg; $("folderMsg").hidden = !s.msg;
+}
+onFolder(drawFolder);
+$("folder").onclick = () => folderStatus().state === "ask" ? resumeFolder() : chooseFolder();
+
+function drawSync() {
+  const s = syncStatus(), b = $("sync");
+  b.dataset.state = s.state;
+  b.textContent = { off: "Vain tällä laitteella", loading: "Yhdistetään", signedout: "Kirjaudu", syncing: "Synkronoidaan", ok: "Synkronoitu", error: "Synkronointi odottaa" }[s.state];
+  b.title = s.msg || s.email;
+  $("syncText").textContent = !configured ? "Synkronointia ei ole vielä otettu käyttöön. Lisää Firebase-asetukset tiedostoon js/config.js, niin puhelin ja tietokone näkevät samat projektit. Ohje on README.md-tiedostossa."
+    : s.msg || (s.email ? `Kirjautunut: ${s.email}` : "Kirjaudu samalla Google-tilillä puhelimella ja tietokoneella.");
+  $("signin").hidden = s.state !== "signedout"; $("signout").hidden = !s.email;
+}
+onSync(drawSync);
+$("sync").onclick = () => $("syncDlg").showModal();
+$("signin").onclick = signIn;
+$("signout").onclick = signOut;
+
+document.querySelectorAll("dialog").forEach(d => d.addEventListener("click", e => { if (e.target === d) d.close(); }));
+
+// ---- start ----
+if (!current()) { const first = list()[0]; if (first) setCurrent(first.id); else createStarter(); }
+drawPalette();
+save("open");
+render();
+drawFolder(); drawSync();
+initFolder(); initSync();
+let width = innerWidth;
+addEventListener("resize", () => { if (innerWidth !== width) { width = innerWidth; fit(); } });
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
