@@ -207,7 +207,7 @@ The app runs the code on the screen with the wiring of the plan: LEDs light up, 
 - one board of the table below, but not a "custom" one
 - functions, arrays, \`struct\`, \`enum\`, \`String\`, char arrays, references, \`#define\` and \`#if\`
 - Arduino's functions for pins, time, random numbers, mathematics, \`Serial\`, \`tone\`, \`pulseIn\` and \`attachInterrupt\`
-- the libraries Servo, ESP32Servo, Adafruit_NeoPixel, FastLED (common functions), LiquidCrystal_I2C, DHT, OneWire with DallasTemperature, NewPing, TM1637Display, TM1637TinyDisplay and TM1637TinyDisplay6, LedControl (MAX7219), Keypad, IRremote, AccelStepper (with a STEP and DIR driver) and RTClib (DS3231)
+- the libraries Servo, ESP32Servo, Adafruit_NeoPixel, FastLED (common functions), LiquidCrystal, LiquidCrystal_I2C, DHT, OneWire with DallasTemperature, NewPing, TM1637Display, TM1637TinyDisplay and TM1637TinyDisplay6, LedControl (MAX7219), SevSeg, Keypad, IRremote (receiver, and IrSender.sendNEC), Stepper and AccelStepper (28BYJ-48 with a ULN2003; AccelStepper also with a STEP and DIR driver), RTClib (DS3231), Ds1302 (by Rafa Couto), MFRC522 (reads only the UID) and SD (the files disappear when the simulation ends)
 - not OLED and TFT displays, radios and I2C sensors: with them the simulator can run the rest of the circuit only if the code does not use their library
 
 It does not understand \`class\`, templates, \`new\`, processor registers such as \`PORTB\`, Wi-Fi, Bluetooth, EEPROM or other libraries. When the project needs one of them, write the code normally and tell the user that the simulator cannot run it.

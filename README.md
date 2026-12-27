@@ -27,7 +27,7 @@ Projektissa voi olla Arduino-koodi ("Projektin tiedot" → "Koodi"). Tekoäly vo
 - Alareunan aikajana kulkee ajan mukana ja näyttää, mitä koodiriviä ajetaan. Vetämällä sitä taaksepäin näkee, mitä viimeisten 20 sekunnin aikana tapahtui. Nopeutta voi muuttaa.
 - Simulaattori varoittaa esimerkiksi ledistä ilman vastusta, liian suuresta virrasta ja kytkemättömästä pinnistä.
 
-Simulaattori toimii ilman verkkoa. Se ymmärtää yleisimmän Arduino-kielen ja kirjastot Servo, Adafruit NeoPixel, FastLED (yleiset toiminnot), LiquidCrystal_I2C, DHT, OneWire/DallasTemperature, NewPing, TM1637Display, TM1637TinyDisplay(6), LedControl, Keypad, IRremote, AccelStepper ja RTClib. Se ei ymmärrä luokkia, Wi-Fiä, Bluetoothia eikä muita kirjastoja, joten esimerkiksi OLED- ja TFT-näyttöjä, radioita ja I2C-antureita ei voi vielä simuloida, ja se ajaa vain yhden levyn koodin. Osat ovat yksinkertaistettuja, joten tarkista laite aina myös oikeilla osilla.
+Simulaattori toimii ilman verkkoa. Se ymmärtää yleisimmän Arduino-kielen ja kirjastot Servo, Adafruit NeoPixel, FastLED (yleiset toiminnot), LiquidCrystal, LiquidCrystal_I2C, DHT, OneWire/DallasTemperature, NewPing, TM1637Display, TM1637TinyDisplay(6), LedControl, SevSeg, Keypad, IRremote, Stepper, AccelStepper, RTClib, Ds1302, MFRC522 (vain kortin tunniste) ja SD. Se ei ymmärrä luokkia, Wi-Fiä, Bluetoothia eikä muita kirjastoja, joten esimerkiksi OLED- ja TFT-näyttöjä, radioita ja I2C-antureita ei voi vielä simuloida, ja se ajaa vain yhden levyn koodin. Osat ovat yksinkertaistettuja, joten tarkista laite aina myös oikeilla osilla.
 
 ## Suunnitelma tekoälyltä sovellukseen
 

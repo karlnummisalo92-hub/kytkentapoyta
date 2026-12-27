@@ -27,7 +27,8 @@ const D = (a, b, vf, r, tag) => ({ k: "d", a, b, vf, r, tag, on: false });
 const S = (a, b, v, r, tag) => ({ k: "s", a, b, v, r, tag }); // a is the positive end
 
 const anode = x => /anodi|anode/i.test(x.value);
-const lamps = list => ({ els: ({ n, x }) => list.map(([pin, vf]) => anode(x) ? D(n("COM"), n(pin), vf, 12, pin) : D(n(pin), n("COM"), vf, 12, pin)) });
+const lamps = (list, r = 12, com = "COM") => ({ els: ({ n, x }) => list.map(([pin, vf]) => anode(x) ? D(n(com), n(pin), vf, r, pin) : D(n(pin), n(com), vf, r, pin)) });
+const RGB = [["R", 1.9], ["G", 3], ["B", 3]], TWO = [["S", 1.9], ["M", 2.1]];
 const slider = (a, w, b) => ({ els: ({ n, x, s }) => { const r = ohms(x.value, 10000), at = s.turn / 100; return [R(n(a), n(w), Math.max(1, r * (1 - at))), R(n(w), n(b), Math.max(1, r * at))]; } });
 // a voltage converter: gives the voltage it is set to, when the input is high enough
 const converter = (minus, set) => ({
@@ -43,6 +44,16 @@ const chopper = {
 const stepstick = (supply, logic, ups, downs) => ({ els: ({ n }) => [...ups.map(p => R(n(p), n(logic), 1e5)), ...downs.map(p => R(n(p), n("GND"), 1e5)), R(n(supply), n("GND"), 1e5)] });
 const TMC = stepstick("VM", "VIO", [], ["EN", "MS1", "MS2", "STEP", "DIR"]);
 const display = { on: ["VCC", "GND"], els: ({ n, m }) => m.on ? [R(n("VCC"), n("GND"), 200)] : [] };
+// an analog or digital output: f(s) = share of the supply voltage
+const level = (pin, f, r = 1000, a = "VCC", b = "GND") => o => S(o.n(pin), o.n(b), o.m.on ? (o.v(a) - o.v(b)) * f(o.s) : 0, r);
+// the modules of the sensor kit: black = one output S, contact = a switch to ground with a resistor to +, red = a comparator with a trimmer (DO and AO)
+const black = (f, r) => ({ on: ["+", "-"], els: o => [level("S", f, r, "+", "-")(o)] });
+const contact = (shut, minus = "-") => ({ on: ["+", minus], els: o => [R(o.n("S"), o.n("+"), 1e4), ...(shut(o) ? [R(o.n("S"), o.n(minus), 1)] : [])] });
+const red = (ao, high) => ({ on: ["+", "GND"], els: o => [level("AO", ao, 1000, "+")(o), level("DO", s => +!!high(s), 1000, "+")(o)] });
+// 10 kilo-ohm NTC thermistor, the same formula as in the kit's example code
+const ntc = t => { const x = (0.001129148 - 1 / (t + 273.15)) / 8.76741e-8, y = Math.sqrt((0.000234125 / 3 / 8.76741e-8) ** 3 + x * x / 4); return Math.exp(Math.cbrt(y - x / 2) - Math.cbrt(y + x / 2)); };
+const SEGMENTS = ["A", "B", "C", "D", "E", "F", "G", "DP"];
+const digitLeds = coms => ({ els: ({ n, x }) => coms.flatMap(c => SEGMENTS.map(q => anode(x) ? D(n(c), n(q), 1.9, 12, c + q) : D(n(q), n(c), 1.9, 12, c + q))) });
 const out = (pin, high, r = 100) => o => S(o.n(pin), o.n("GND"), o.m.on && high(o) ? o.v("VCC") - o.v("GND") : 0, r);
 
 // What each part does. n(pin) = the point where the pin is, v(pin) = its voltage, s = what the user has set, m = what the part itself has decided.
@@ -87,7 +98,8 @@ const PARTS = {
   filament: { els: ({ n }) => [D(n("+"), n("-"), 2.7, 3, "led")] },
   cctstrip: { els: ({ n }) => ["WW", "CW"].map(p => D(n("12V"), n(p), 8, 2, p)) },
   trafficlight: lamps([["R", 1.9], ["Y", 2], ["G", 2.1]]), railsignal: lamps([["G", 2.1], ["R", 1.9]]),
-  lcd2004: display, pcf8574: display, tm1637: display, tm1637x6: display, max7219: display, max7219matrix: display, ds3231: { on: ["VCC", "GND"], els: () => [] },
+  lcd2004: display,
+  pcf8574: { on: ["VCC", "GND"], els: ({ n, s, m }) => m.on ? [R(n("VCC"), n("GND"), 200), R(n("VCC"), n("VDD"), 0.1), R(n("GND"), n("VSS"), 0.1), R(n("V0"), n("GND"), 500), R(n("RW"), n("GND"), 100), ...(s.light === false ? [] : [R(n("VCC"), n("A"), 50), R(n("K"), n("GND"), 5)])] : [] }, tm1637: display, tm1637x6: display, max7219: display, max7219matrix: display, ds3231: { on: ["VCC", "GND"], els: () => [] },
   mq9: { on: ["VCC", "GND"], els: o => [S(o.n("AO"), o.n("GND"), o.m.on ? (o.v("VCC") - o.v("GND")) * (0.06 + 0.0084 * o.s.gas) : 0, 1000), out("DO", q => q.s.gas < 50, 1000)(o), ...(o.m.on ? [R(o.n("VCC"), o.n("GND"), 33)] : [])] },
   slidepot: slider("VCC", "SIG", "GND"),
   latch: { els: ({ n, s }) => ["", "_2"].map(k => R(n("COM" + k), n((s.on ? "NO" : "NC") + k), 0.1)) },
@@ -106,8 +118,53 @@ const PARTS = {
   mp1584: converter("IN-"), lm2596: converter("IN-"), lm2596d: converter("IN-"), xl4016: converter("IN-"), xhm401: converter("IN-"), buck24: converter("GND", 12),
   voltmeter: { els: ({ n }) => [R(n("+"), n("-"), 2000)] },
   vameter: { els: ({ n }) => [R(n("ohut-pun"), n("ohut-mus"), 2000), R(n("ohut-mus"), n("paksu-mus"), 0.01), R(n("ohut-kel"), n("paksu-mus"), 1e6), R(n("paksu-pun"), n("paksu-mus"), 0.02, "i")] },
-  i2chub: { els: () => [] }
+  i2chub: { els: () => [] },
+
+  // the starter kit
+  tilt: { els: ({ n, s }) => s.on ? [R(n("1"), n("2"), 0.1)] : [] },
+  irphoto: { els: ({ n, s }) => [R(n("A"), n("K"), 1e6 * 0.002 ** (s.ir / 100))] },
+  lm35: { on: ["+VS", "GND"], min: 3.9, els: ({ n, s, m }) => [S(n("VOUT"), n("GND"), m.on ? Math.max(0, s.temp / 100) : 0, 10)] },
+  ir1838: { on: ["VCC", "GND"], els: ({ n }) => [R(n("OUT"), n("VCC"), 3e4)] },
+  waterlevel: black(s => 0.7 * Math.sqrt(s.wet / 100)),
+  rgb5050: lamps(RGB, 150),
+  seg1: digitLeds(["COM"]), seg4: digitLeds(["D1", "D2", "D3", "D4"]),
+  matrix8: { els: ({ n, x }) => Array.from({ length: 64 }, (_, i) => { const r = n("R" + (1 + (i >> 3))), c = n("C" + (1 + i % 8)); return /BS|rivi\S* anod/i.test(x.value) ? D(r, c, 1.9, 12, "L" + i) : D(c, r, 1.9, 12, "L" + i); }) },
+  lcd1602: { on: ["VDD", "VSS"], think: ({ v, m }) => { m.v0 = Math.round((v("V0") - v("VSS")) * 10) / 10; m.rw = v("RW") - v("VSS") > 2; }, els: ({ n }) => [R(n("VDD"), n("VSS"), 2000), R(n("VDD"), n("V0"), 1e4), R(n("VDD"), n("RW"), 1e5), D(n("A"), n("K"), 3, 100, "led")] },
+  uln2003: {
+    on: ["+", "-"], think: ({ v, m }) => { m.k = [1, 2, 3, 4].map(k => v("IN" + k) - v("-") > 2); },
+    els: ({ n, m }) => [1, 2, 3, 4].flatMap(k => [R(n("IN" + k), n("-"), 2700), ...(m.k?.[k - 1] ? [R(n("ABCD"[k - 1]), n("-"), 8)] : [])])
+  },
+  stepper28: { els: ({ n }) => ["A", "B", "C", "D"].map(k => R(n("+"), n(k), 50)) },
+  hc595: {
+    on: ["VCC", "GND"], think: ({ v, m }) => { m.off = v("OE") - v("GND") > 2; m.clear = v("MR") - v("GND") < 2; },
+    els: ({ n, v, s, m }) => { const u = v("VCC") - v("GND"), bit = (pin, on) => S(n(pin), n("GND"), on ? u : 0, 50); return m.on ? [bit("Q7S", s.sh >> 7 & 1), ...(m.off ? [] : [0, 1, 2, 3, 4, 5, 6, 7].map(k => bit("Q" + k, s.q >> k & 1)))] : []; }
+  },
+  max7219ic: { on: ["V+", "GND"], min: 3.9, els: ({ n, m }) => m.on ? [R(n("V+"), n("GND"), 300)] : [] },
+  rc522: { on: ["3.3V", "GND"], els: ({ n, m }) => m.on ? [R(n("3.3V"), n("GND"), 130)] : [] },
+  sdcard: { think: ({ v, m }) => { m.on = v("5V") - v("GND") > 4.4 || v("3V3") - v("GND") > 3; }, els: () => [] },
+  ds1302: { on: ["VCC", "GND"], els: () => [] },
+  soilcmp: { on: ["VCC", "GND"], els: o => [level("AO", s => 1 - 0.007 * s.wet)(o), level("DO", s => +(s.wet < 50))(o)] },
+  mb102: { // its own adapter gives the power, when nothing is wired to DC+
+    think: ({ v, wired, m }) => { m.on = !wired("DC+") || v("DC+") - v("DC-") > 6.4; },
+    els: ({ n, x, m }) => { const [a, b = a] = (String(x.value).match(/3[.,]3|5|0/g) || ["5"]).map(number); return [...["-a", "-f", "DC-"].map(p => R(n(p), n("GND"), 0.01)), ...(m.on ? [["+a", a], ["+f", b], ["3.3V", 3.3], ["5V", 5]].filter(q => q[1]).map(([p, u]) => S(n(p), n("GND"), u, 0.2, p + ":supply")) : [])]; }
+  },
+
+  // the 45-in-1 sensor kit
+  ky001: contact(() => false), ky002: contact(o => o.s.down), ky003: contact(o => o.m.on && o.s.on), ky004: contact(o => o.s.down), ky020: contact(o => o.s.on), ky021: contact(o => o.s.on), ky031: contact(o => o.s.down),
+  ky027: { on: ["+", "GND"], els: o => [...contact(q => q.s.on, "GND").els(o), D(o.n("L"), o.n("GND"), 2, 150, "led")] },
+  ky010: black(s => +!!s.on), ky035: black(s => 0.5 + 0.004 * s.mag, 100), ky039: black(() => 0.5),
+  ky013: { els: ({ n, s }) => [R(n("+"), n("S"), ntc(s.temp)), R(n("S"), n("-"), 1e4)] },
+  ky018: { els: ({ n, s }) => [R(n("+"), n("S"), 1e4), R(n("S"), n("-"), 200000 * 0.0015 ** (s.light / 100))] },
+  ky024: red(s => 0.5 - 0.004 * s.mag, s => s.mag >= 50), ky025: red(s => s.on ? 0.02 : 0.95, s => s.on), ky026: red(s => 0.95 - 0.009 * s.fire, s => s.fire >= 50),
+  ky028: red(s => { const r = ntc(s.temp); return r / (r + 1e4); }, s => s.temp >= 30), ky036: red(s => s.down ? 0.2 : 0.9, s => s.down),
+  ky037: red(() => 0.5, s => s.sound >= 50), ky038: red(() => 0.5, s => s.sound >= 50),
+  ky032: { on: ["+", "GND"], els: o => [level("OUT", s => +!s.on, 100, "+")(o)] },
+  ky033: { on: ["VCC", "GND"], els: o => [level("OUT", s => +!!s.on, 100)(o)] },
+  ky005: { els: ({ n }) => [D(n("S"), n("-"), 1.2, 12, "led")] }, ky008: { els: ({ n }) => [D(n("S"), n("-"), 2.1, 100, "led")] }, ky034: { els: ({ n }) => [D(n("S"), n("-"), 2.2, 100, "led")] },
+  ky006: { els: ({ n }) => [R(n("S"), n("-"), 170, "i")] },
+  ky009: lamps(RGB, 12, "-"), ky016: lamps(RGB, 150, "-"), ky011: lamps(TWO, 12, "-"), ky029: lamps(TWO, 12, "-")
 };
+PARTS.ky012 = PARTS.ky006;
 PARTS.irremote = PARTS.ky022; PARTS.nema17b = PARTS.nema17;
 const STRIP = { ws2812: "5V", ws2812panel: "5V", ws2812disc: "5V", ws2811: "12V", ws2813: "5V", ws2815: "12V", sk6812: "5V" };
 for (const [t, p] of Object.entries(STRIP)) PARTS[t] = { strip: p, on: [p, "GND"], min: p === "12V" ? 8 : 0, els: ({ n, v, s }) => s.amps ? [R(n(p), n("GND"), Math.max(1, (p === "5V" ? 5 : 12) / s.amps))] : [] };
@@ -119,8 +176,15 @@ export const CONTROLS = {
   hcsr04: [["cm", "Etäisyys", 2, 400, 50, "cm"]], dht: [["temp", "Lämpötila", -20, 60, 21, "°C"], ["hum", "Ilmankosteus", 0, 100, 45, "%"]], ds18b20: [["temp", "Lämpötila", -40, 100, 21, "°C"]],
   joystick: [["x", "Vaaka", 0, 100, 50, "%"], ["y", "Pysty", 0, 100, 50, "%"]], pir: [["move", "Liikettä", 0, 1, 0, "liikettä", "ei liikettä"]],
   slidepot: [["turn", "Asento", 0, 100, 50, "%"]], mq9: [["gas", "Kaasua", 0, 100, 5, "%"]], pwmmotor: [["turn", "Nopeus", 0, 100, 50, "%"]], pwmdimmer: [["turn", "Kirkkaus", 0, 100, 50, "%"]],
-  latch: [["on", "Painettu pohjaan", 0, 1, 0, "pohjassa", "ylhäällä"]], rocker: [["on", "Päällä", 0, 1, 0, "päällä", "pois"]], rfrelay: [["on", "Kaukosäädin", 0, 1, 0, "vetää", "lepää"]]
+  latch: [["on", "Painettu pohjaan", 0, 1, 0, "pohjassa", "ylhäällä"]], rocker: [["on", "Päällä", 0, 1, 0, "päällä", "pois"]], rfrelay: [["on", "Kaukosäädin", 0, 1, 0, "vetää", "lepää"]],
+  tilt: [["on", "Kallistettu", 0, 1, 0, "johtaa", "ei johda"]], irphoto: [["ir", "Infrapunavaloa", 0, 100, 10, "%"]], lm35: [["temp", "Lämpötila", 0, 100, 21, "°C"]], waterlevel: [["wet", "Vettä", 0, 100, 0, "%"]], soilcmp: [["wet", "Kosteus", 0, 100, 30, "%"]],
+  ky001: [["temp", "Lämpötila", -40, 100, 21, "°C"]], ky013: [["temp", "Lämpötila", -20, 100, 21, "°C"]], ky028: [["temp", "Lämpötila", -20, 100, 21, "°C"]], ky018: [["light", "Valoisuus", 0, 100, 60, "%"]],
+  ky035: [["mag", "Magneetti", -100, 100, 0, "%"]], ky024: [["mag", "Magneetti", -100, 100, 0, "%"]], ky026: [["fire", "Liekki", 0, 100, 0, "%"]], ky037: [["sound", "Ääni", 0, 100, 0, "%"]], ky038: [["sound", "Ääni", 0, 100, 0, "%"]], ky039: [["bpm", "Syke", 40, 180, 70, "/min"]],
+  ...Object.fromEntries(["ky003", "ky021", "ky025"].map(t => [t, [["on", "Magneetti lähellä", 0, 1, 0, "magneetti", "ei magneettia"]]])), ...Object.fromEntries(["ky020", "ky027"].map(t => [t, [["on", "Kallistettu", 0, 1, 0, "kallellaan", "suorassa"]]])),
+  ky010: [["on", "Este raossa", 0, 1, 0, "este", "ei estettä"]], ky032: [["on", "Este edessä", 0, 1, 0, "este", "ei estettä"]], ky033: [["on", "Musta viiva", 0, 1, 0, "viiva", "vaalea pinta"]]
 };
+// parts that do something as long as the user holds them: the text of the button
+export const PRESS = { button: "Paina", joystick: "Paina", ttp223: "Paina", ky004: "Paina", ky002: "Täräytä", ky031: "Koputa", ky036: "Kosketa" };
 export const isSwitch = x => CONTROLS[x.type]?.[0][3] === 1 && x.type !== "pir"; // a tap on the drawing turns it
 
 export class Circuit {

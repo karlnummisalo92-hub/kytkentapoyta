@@ -93,7 +93,8 @@ const ASSIGN = new Set(["=", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "<<
 function parse(toks, INT, UINT, libs) {
   let i = 0;
   const types = new Map(Object.entries(PLAIN)), structs = new Map(), enums = [], funcs = [], globals = [];
-  for (const l of Object.keys(libs)) types.set(l, { l });
+  for (const l of Object.keys(libs)) types.set(l, libs[l].is || { l });
+  for (let n = 0; n + 2 < toks.length; n++) if (toks[n].k === "id" && toks[n + 1].v === "::" && toks[n + 1].k === "op" && Object.hasOwn(libs, `${toks[n].v}__${toks[n + 2].v}`)) toks.splice(n, 3, { ...toks[n], v: `${toks[n].v}__${toks[n + 2].v}` }); // a type inside a class
   toks.forEach((t, n) => { if (t.v === "struct" && toks[n + 1]?.k === "id") types.set(toks[n + 1].v, { s: toks[n + 1].v }); if (t.v === "enum") { const q = toks[n + 1].v === "class" ? toks[n + 2] : toks[n + 1]; if (q.k === "id") types.set(q.v, INT); } });
   const cur = () => toks[i], sym = t => t.k === "op" || t.k === "id", is = (v, n = 0) => { const t = toks[Math.min(i + n, toks.length - 1)]; return sym(t) && t.v === v; };
   const eat = v => is(v) && (i++, true);
@@ -335,7 +336,7 @@ export function compile(source, board, libs, fns, objects, headers) {
     if (e.t === t && !t.l) return e.c;
     if (num(t)) {
       if (num(e.t)) return e.lit !== undefined && t !== "float" && WRAP[t] && Function(`return ${WRAP[t](e.lit)}`)() === e.lit ? e.c : RANK[e.t] === 7 && t !== "float" && t !== "bool" ? WRAP[t](`Math.trunc(${e.c})`) : WRAP[t](e.c);
-      if (t === "bool" && (e.t?.l || e.t?.p)) return `(${e.c}?1:0)`;
+      if (t === "bool" && (e.t?.l || e.t?.p)) return `(${e.c}${libs[e.t.l]?.bool ? "." + libs[e.t.l].bool : ""}?1:0)`;
       fail(`tähän tarvitaan luku, mutta arvo on ${FI(e.t)}.`, line);
     }
     if (t === "String") return text(e.t) ? (e.t.a ? `$.str(${e.c})` : e.c) : num(e.t) ? `$.fmt(${e.c},"${e.t}")` : fail("tätä ei voi muuttaa tekstiksi.", line);

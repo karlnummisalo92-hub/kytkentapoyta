@@ -46,7 +46,7 @@ const can = (x, y, r) => dot(x, y, r, "#c4cacd", "#5c656b") + `<path d="M${x - r
 export const digit = (x, y, w, h) => { const m = y + h / 2, r = x + w, b = y + h; return [`M${x + 2} ${y}h${w - 4}`, `M${r} ${y + 2}V${m - 2}`, `M${r} ${m + 2}V${b - 2}`, `M${x + 2} ${b}h${w - 4}`, `M${x} ${m + 2}V${b - 2}`, `M${x} ${y + 2}V${m - 2}`, `M${x + 2} ${m}h${w - 4}`, `M${r + 6} ${b}h.1`]; };
 const row = (n, x, step, y, w, h) => Array.from({ length: n }, (_, i) => [x + i * step, y, w, h]);
 // where the digits of each display are, from left to right; simview.js lights them
-export const DIGITS = { tm1637: row(4, 24, 29, 24, 17, 34), tm1637x6: row(6, 24, 33, 24, 19, 34), max7219: row(8, 50, 31, 36, 18, 36) };
+export const DIGITS = { seg1: [[38, 44, 40, 72]], seg4: row(4, 26, 50, 38, 28, 54), tm1637: row(4, 24, 29, 24, 17, 34), tm1637x6: row(6, 24, 33, 24, 19, 34), max7219: row(8, 50, 31, 36, 18, 36) };
 const digits = type => `<path d="${DIGITS[type].flatMap(d => digit(...d).slice(0, 7)).join("")}" stroke="#3a4046" stroke-width="4" stroke-linecap="round" fill="none"/>`;
 // The keys of a part, in its own coordinates: [name, x, y, width, height]. circuit.js tells what they do.
 const keys = (names, cols, x, y, dx, dy, w, h) => names.split(" ").map((n, i) => [n, x + i % cols * dx, y + Math.floor(i / cols) * dy, w, h]);
@@ -55,12 +55,13 @@ export const KEYS = {
   ttp226: keys("1 2 3 4 5 6 7 8", 4, 14, 14, 50, 44, 42, 36),
   irremote: [["▲", 62, 14, 26, 20], ["◀", 32, 38, 26, 20], ["OK", 62, 38, 26, 20], ["▶", 92, 38, 26, 20], ["▼", 62, 62, 26, 20], ...keys("1 2 3 4 5 6 7 8 9 * 0 #", 3, 32, 90, 30, 24, 26, 20)]
 };
-KEYS.ky022 = KEYS.irremote.map(([n]) => [n]); // the same remote control, but it is not in the drawing
+KEYS.ky022 = KEYS.ir1838 = KEYS.irremote.map(([n]) => [n]); // the same remote control, but it is not in the drawing
+KEYS.rc522 = [["Kortti"], ["Avain"]]; // the two tags of the kit
 const drawKeys = (type, fill, ink) => KEYS[type].map(([n, x, y, w, h]) => `${box(x, y, w, h, fill, 5)}<text x="${x + w / 2}" y="${y + h / 2}" text-anchor="middle" dominant-baseline="central" style="fill:${ink}">${n}</text>`).join("");
 
 const TEAL = "#00878f", BLUE = "#1f5fa8", DARK = "#2f353a", GREEN = "#2c7a4b", PURPLE = "#5b3f8c", RED = "#a8323a", PALE = "#d9dedb", BLACK = "#1b1f22", GRASS = "#2e8b4d";
 
-const BOARD = "Kehityslevyt", SENSE = "Anturit", SCREEN = "Näytöt", LIGHT = "Valot", INPUT = "Painikkeet ja säätimet", MOVE = "Moottorit ja ohjaus", RADIO = "Radio, ääni ja muut moduulit", POWER = "Virransyöttö ja mittarit", BASIC = "Peruskomponentit";
+const BOARD = "Kehityslevyt", SENSE = "Anturit", SCREEN = "Näytöt", LIGHT = "Valot", INPUT = "Painikkeet ja säätimet", MOVE = "Moottorit ja ohjaus", RADIO = "Radio, ääni ja muut moduulit", POWER = "Virransyöttö ja mittarit", BASIC = "Peruskomponentit", KIT = "Anturisarja (KY-moduulit)";
 
 // addressable LED strips: the data goes in at the left end and out at the right end
 const strip = (name, power, inn, out, led, value) => part("LED-nauha " + name, LIGHT, 200, inn.length > 1 ? 100 : 80, DARK, { l: [power, ...inn, "GND"].join(" "), r: [power, ...out, "GND"].join(" ") },
@@ -77,13 +78,26 @@ const NEMA = metal(24, 14, 72, 72) + dot(60, 50, 22, "#4a5156") + dot(60, 50, 8,
 const nema = (name, model) => part(`${name} (${model})`, MOVE, 120, 120, "#2b2f33", { b: "A+ A- B+ B-" }, NEMA);
 // a voltage converter: a coil and two capacitors between the terminals
 const converter = (name, w, color, art = "") => part(name, POWER, w, 80, color, { l: "IN+ IN-", r: "OUT+ OUT-" }, art, { value: "5 V ulos" });
-const breadboard = n => {
+const breadboard = (n, all) => {
   const w = n * STEP + (n > 20 ? 100 : 20), x0 = n > 20 ? 60 : 20, big = n > 20, h = big ? 240 : 190, a = Array.from({ length: n }, (_, i) => i + 1);
   const holes = y => `M${x0} ${y}h${(n - 1) * STEP + 1}`, rows = (big ? [76, 88, 100] : [50, 64, 78]).flatMap(y => [y, h - y]);
   const rails = big ? [40, 60, 180, 200].map((y, i) => `<path d="M46 ${y}H${w - 46}" stroke="${i % 2 ? "#1c7ed6" : "#d62828"}" stroke-width="2"/>`).join("") : "";
-  return part(`Koekytkentälevy, ${big ? 400 : 170} reikää`, BASIC, w, h, "#eef0ee", { t: a.map(i => i + "a").join(" "), t0: x0, b: a.map(i => i + "f").join(" "), b0: x0, ...(big ? { l: "+a -a . . . . . +f -f", r: "+a -a . . . . . +f -f" } : {}) },
+  return part(`Koekytkentälevy, ${all} reikää`, BASIC, w, h, "#eef0ee", { t: a.map(i => i + "a").join(" "), t0: x0, b: a.map(i => i + "f").join(" "), b0: x0, ...(big ? { l: "+a -a . . . . . +f -f", r: "+a -a . . . . . +f -f" } : {}) },
     rails + `<path d="${rows.map(holes).join("")}" stroke="#9aa5a0" stroke-width="5" stroke-linecap="round" stroke-dasharray="0 20" fill="none"/>` + box(8, h / 2 - 5, w - 16, 10, "#d3d9d5"), { joined: true, grid: true });
 };
+
+// the modules of the 45-in-1 sensor kit: the pins are on the right side, from top to bottom in the order of the real board. NC = not connected.
+const ky = (name, no, pins, art, extra) => part(`${name} KY-${no}`, KIT, 120, pins.split(" ").length > 3 ? 100 : 80, BLACK, { r: pins }, art, extra);
+const kyRed = (name, no, art) => part(`${name} KY-${no}`, KIT, 160, 100, RED, { r: "DO + GND AO" }, box(58, 14, 40, 26, "#1c6fd6") + dot(90, 27, 5, "#c9a24b") + chip(64, 54, 26, 28) + art);
+const legs = (y, w = 26) => `<path d="M40 ${y - 8}h${w}M40 ${y}h${w}M40 ${y + 8}h${w}" stroke="#b9c0c4" stroke-width="2.5"/>`;
+const to92 = legs(40) + box(12, 26, 30, 28, "#3a4046", 5); // a small transistor package that lies on the edge of the board
+const glass = (x, y, w, h) => box(x, y, w, h, "#dfe9ee", 8);
+const clear = (x, y, r) => dot(x, y, r, "#e8eef1", "#8b9398") + dot(x, y, r * 0.45, "#b9c0c4");
+const twoLed = r => `<path d="M42 32h26M42 40h26M42 48h26" stroke="#b9c0c4" stroke-width="2.5"/>` + dot(28, 40, r, "#eceff0", "#8b9398");
+const mic = r => dot(28, 50, r, "#23272b", "#c4cacd");
+// a chip on two rows of pins: pin 1 is at the lower left corner
+const dip = (name, cat, b, t, text) => { const w = b.split(" ").length * STEP + 40; return part(name, cat, w, 120, BLACK, { b, t }, `<path d="M0 52a8 8 0 0 1 0 16z" fill="#8b9398"/><text x="${w / 2}" y="60" text-anchor="middle" dominant-baseline="central">${text}</text>`, { joined: true }); };
+const CATHODE = { value: "yhteinen katodi" };
 
 export const discAt = [[65, 56], ...[0, 1, 2, 3, 4, 5].map(i => [65 + 32 * Math.sin(i * Math.PI / 3), 56 - 32 * Math.cos(i * Math.PI / 3)].map(Math.round))]; // the LEDs of the disc: the middle one is number 0
 
@@ -124,6 +138,11 @@ export const LIBRARY = {
   streetlamp: part("Pienoiskatuvalo", LIGHT, 80, 100, PALE, { b: "+ -" }, `<path d="M40 74V20q0-8 14-8" stroke="#4a5156" stroke-width="4" fill="none"/>` + box(50, 8, 18, 9, "#ffe9b0")),
   trafficlight: part("Pienoisliikennevalo", LIGHT, 100, 130, PALE, { b: "R Y G COM" }, box(34, 6, 32, 88, "#23272b", 6) + dot(50, 22, 10, "#7d2023") + dot(50, 50, 10, "#7d6a1c") + dot(50, 78, 10, "#1e6b35"), { value: "yhteinen katodi" }),
   railsignal: part("Pienoisopastin (vihreä ja punainen)", LIGHT, 90, 100, PALE, { b: "G R COM" }, box(29, 4, 32, 62, "#23272b", 10) + dot(45, 20, 9, "#1e6b35") + dot(45, 48, 9, "#7d2023"), { value: "yhteinen katodi" }),
+  rgb5050: part("RGB-LED-moduuli 5050 (pyöreä, punainen)", LIGHT, 110, 110, PALE, { b: "COM R G B" }, dot(55, 38, 34, RED) + box(43, 26, 24, 24, "#f4f4f4") + dot(55, 38, 8, "#dfe4e6", "#8b9398"), CATHODE),
+  lcd1602: part("LCD 16x2 (16 pinniä, ilman I2C:tä)", SCREEN, 380, 150, GREEN, { t: "VSS VDD V0 RS RW E D0 D1 D2 D3 D4 D5 D6 D7 A K", t0: 40 }, box(56, 60, 268, 70, "#2456d6"), { value: "sininen" }),
+  seg1: part("Numeronäyttö, 1 numero (10 pinniä)", SCREEN, 120, 160, BLACK, { t: "G F COM A B", b: "E D COM C DP" }, digits("seg1"), { ...CATHODE, joined: true }),
+  seg4: part("Numeronäyttö, 4 numeroa (12 pinniä)", SCREEN, 240, 150, BLACK, { t: "D1 A F D2 D3 B", b: "E D DP C G D4" }, digits("seg4"), CATHODE),
+  matrix8: part("LED-matriisi 8x8 (16 pinniä)", SCREEN, 200, 260, BLACK, { t: "C8 C7 R2 C1 R4 C6 C4 R1", b: "R5 R7 C2 C3 R8 C5 R6 R3" }, `<path d="${Array.from({ length: 8 }, (_, i) => `M30 ${60 + i * 20}h141`).join("")}" stroke="#4a5156" stroke-width="15" stroke-linecap="round" stroke-dasharray="0 20" fill="none"/>`, { value: "rivit katodeja (1088AS)" }),
   lcd: part("LCD 16x2 (I2C)", SCREEN, 240, 110, GREEN, { l: "GND VCC SDA SCL" }, `<rect x="56" y="26" width="168" height="58" rx="3" fill="#b6d957" stroke="#1d5232"/>`),
   oled: part("OLED 0,96\" (I2C)", SCREEN, 120, 110, BLUE, { t: "GND VCC SCL SDA" }, `<rect x="12" y="46" width="96" height="52" rx="3" fill="#0d1117"/>`, { value: "128x64" }),
   oled091: part("OLED 0,91\" (I2C)", SCREEN, 170, 90, BLUE, { l: "GND VCC SCL SDA" }, screen(42, 22, 116, 46), { value: "128x32" }),
@@ -153,6 +172,43 @@ export const LIBRARY = {
   veml7700: part("Valoanturi VEML7700 (I2C)", SENSE, 120, 90, BLUE, { b: "VIN 3Vo GND SCL SDA" }, box(48, 14, 24, 24, "#f4f4f4") + dot(60, 26, 6, "#23272b")),
   mpu6050: part("Kiihtyvyysanturi MPU-6050", SENSE, 180, 80, BLUE, { b: "VCC GND SCL SDA XDA XCL AD0 INT" }, chip(78, 14, 24, 24)),
 
+  waterlevel: part("Vedenpinnan anturi", SENSE, 200, 80, RED, { r: "S + -" }, `<path d="M8 12h120M8 26h120M8 40h120M8 54h120M8 68h120" stroke="#dfe4e6" stroke-width="4"/>`),
+  soilcmp: part("Maankosteusanturi, haarukka ja vertailukortti", SENSE, 230, 100, BLUE, { r: "VCC GND DO AO" }, box(-4, 8, 104, 84, PALE) + `<path d="M96 20H8l-8 9 8 9h64v24H8l-8 9 8 9h88z" fill="#c9a24b"/><path d="M12 29h54M12 71h54" stroke="#eceff0" stroke-width="6"/><path d="M96 42h16M96 58h16" stroke="#d62828" stroke-width="3"/>` + chip(116, 12, 26, 24) + box(116, 48, 36, 36, "#1c6fd6") + dot(134, 66, 9, "#8fc0ff")),
+  lm35: part("Lämpöanturi LM35DZ", SENSE, 80, 76, PALE, { b: "+VS VOUT GND" }, `<path d="M20 34V24a20 16 0 0 1 40 0v10z" fill="#23272b"/>`),
+  irphoto: part("Infrapunaa vastaanottava LED (musta)", SENSE, 50, 56, PALE, { b: "A K" }, dot(25, 22, 15, "#1b1f22", "#5c656b") + dot(20, 17, 4, "#8b9398")),
+
+  ky001: ky("Lämpöanturi DS18B20", "001", "S + -", to92),
+  ky013: ky("Lämpöanturi (analoginen)", "013", "- + S", `<path d="M28 36h34M28 44h34" stroke="#b9c0c4" stroke-width="2.5"/>` + dot(22, 40, 10, "#3a4046", "#8b9398")),
+  ky028: kyRed("Lämpöanturi raja-arvolla", "028", `<path d="M22 46h26M22 54h26" stroke="#dfe4e6" stroke-width="2.5"/>` + dot(20, 50, 9, "#23272b", "#8b9398")),
+  ky002: ky("Tärinäanturi", "002", "- + S", dot(38, 40, 19, "#23272b", "#5c656b") + `<circle cx="38" cy="40" r="9" fill="none" stroke="#c9a24b" stroke-width="4"/>`),
+  ky031: ky("Koputusanturi", "031", "- + S", glass(12, 24, 58, 32) + `<path d="M18 40h10q4-14 8 0t8 0 8 0h12" fill="none" stroke="#5c656b" stroke-width="3"/>`),
+  ky020: ky("Kallistusanturi", "020", "- + S", box(10, 28, 8, 24, "#d62828", 1) + box(64, 28, 8, 24, "#d62828", 1) + box(18, 24, 46, 32, "#1c6fd6")),
+  ky027: ky("Taikavalokuppi", "027", "L S + GND", glass(10, 8, 22, 48) + dot(21, 46, 7, "#9aa3a8") + clear(54, 62, 15)),
+  ky003: ky("Magneettianturi", "003", "S + -", to92),
+  ky035: ky("Magneettianturi (analoginen)", "035", "S + -", to92 + dot(27, 40, 5, "#8b9398")),
+  ky024: kyRed("Magneettikentän anturi", "024", legs(50, 16) + box(12, 38, 28, 24, "#3a4046", 5)),
+  ky021: ky("Reed-kytkin (pieni)", "021", "- + S", `<path d="M40 8v64" stroke="#8b9398" stroke-width="2.5"/>` + glass(33, 16, 14, 48)),
+  ky025: kyRed("Reed-kytkin (iso)", "025", `<path d="M30 6v88" stroke="#dfe4e6" stroke-width="3"/>` + glass(22, 18, 16, 64)),
+  ky018: ky("Valovastus", "018", "- + S", `<circle cx="36" cy="40" r="17" fill="#e9b872" stroke="#a87530"/><path d="M26 33h20l-20 7h20l-20 7h20" fill="none" stroke="#a83a1f" stroke-width="2"/>`),
+  ky010: ky("Valoportti", "010", "S + -", box(16, 14, 16, 52, "#3a4046") + box(48, 14, 16, 52, "#3a4046") + box(32, 34, 16, 12, "#2b2f33", 0)),
+  ky026: kyRed("Liekkianturi", "026", dot(28, 50, 13, "#15181b", "#5c656b") + dot(24, 45, 4, "#5c656b")),
+  ky032: part("Esteentunnistin KY-032", KIT, 180, 100, BLACK, { r: "GND + OUT EN" }, clear(20, 28, 12) + box(6, 56, 28, 28, "#2b2f33") + chip(58, 34, 26, 36) + box(98, 10, 34, 34, "#1c6fd6") + dot(115, 27, 10, "#dfe4e6") + box(98, 56, 34, 34, "#1c6fd6") + dot(115, 73, 10, "#dfe4e6")),
+  ky033: part("Viivanseuranta-anturi KY-033", KIT, 180, 80, BLACK, { r: "VCC OUT GND" }, box(12, 14, 26, 52, "#2b2f33") + dot(25, 28, 8, "#1c6fd6") + dot(25, 52, 8, "#0d0f10", "#5c656b") + box(56, 22, 36, 36, "#1c6fd6") + dot(74, 40, 10, "#dfe4e6") + chip(104, 28, 22, 24)),
+  ky037: kyRed("Mikrofoni (herkkä)", "037", mic(23)),
+  ky038: kyRed("Mikrofoni", "038", mic(14)),
+  ky036: kyRed("Kosketusanturi", "036", legs(50, 16) + box(12, 38, 28, 24, "#23272b", 12)),
+  ky039: ky("Sykeanturi", "039", "- + S", clear(40, 28, 17) + box(28, 56, 30, 16, "#cfc8ea")),
+  ky004: ky("Painike", "004", "- + S", box(20, 22, 36, 36, "#8b9398") + dot(38, 40, 11, "#23272b")),
+  ky005: ky("Infrapunalähetin", "005", "- NC S", `<path d="M40 35h28M40 45h28" stroke="#b9c0c4" stroke-width="2.5"/>` + box(16, 28, 26, 24, "#cfd6e6", 11)),
+  ky006: ky("Passiivinen summeri", "006", "S NC -", dot(42, 40, 29, "#2b2f33", "#5c656b") + dot(42, 40, 5, "#6e777d")),
+  ky012: ky("Aktiivinen summeri", "012", "S NC -", dot(42, 40, 29, "#f1f3f2", "#8b9398") + `<path d="M34 40h16M42 32v16" stroke="#1c6fd6" stroke-width="4"/>`),
+  ky008: ky("Laser", "008", "- NC S", box(4, 28, 42, 24, "#b98a2b") + box(46, 34, 14, 12, "#c9a24b") + dot(8, 40, 5, "#23272b")),
+  ky009: ky("RGB-LED (pieni)", "009", "- R G B", box(26, 34, 32, 32, "#f4f4f4") + dot(42, 50, 10, "#dfe4e6", "#8b9398")),
+  ky016: ky("RGB-LED (pyöreä)", "016", "- R G B", dot(42, 50, 19, "#f4f4f4", "#8b9398") + dot(35, 54, 6, "#e5383b") + dot(49, 54, 6, "#2b7fff") + dot(42, 43, 6, "#27a844")),
+  ky011: ky("Kaksivärinen LED (5 mm)", "011", "S M -", twoLed(18)),
+  ky029: ky("Kaksivärinen LED (3 mm)", "029", "S M -", twoLed(12)),
+  ky034: ky("Itsestään väriä vaihtava LED", "034", "- NC S", clear(40, 40, 18)),
+
   button: part("Painike", INPUT, 60, 60, PALE, { b: "1 2" }, `<rect x="12" y="4" width="36" height="34" rx="3" fill="#3a4046"/><circle cx="30" cy="21" r="11" fill="#e07a2f"/>`),
   pot: part("Potentiometri", INPUT, 80, 76, PALE, { b: "1 W 2" }, `<circle cx="40" cy="28" r="22" fill="#2b6cb0"/><path d="M40 28l12-12" stroke="#fff" stroke-width="4" stroke-linecap="round"/>`, { value: "10 kΩ" }),
   joystick: part("Joystick", INPUT, 120, 120, DARK, { b: "GND 5V VRX VRY SW" }, `<circle cx="60" cy="46" r="34" fill="#15181b"/><circle cx="60" cy="46" r="19" fill="#4a5156"/>`),
@@ -167,10 +223,15 @@ export const LIBRARY = {
   ky022: part("Infrapunavastaanotin KY-022", INPUT, 80, 90, BLACK, { b: "S + -" }, box(24, 12, 32, 34, "#4a5156") + dot(40, 28, 11, "#23272b")),
   irremote: part("Kaukosäädin ja infrapunavastaanotin", INPUT, 220, 200, PALE, { r: "S + -" }, box(20, 4, 110, 190, BLACK, 14) + drawKeys("irremote", "#e9ecea", "#24302d") + box(138, 62, 54, 76, BLACK) + box(152, 86, 26, 28, "#4a5156") + dot(165, 100, 8, "#23272b")),
 
+  tilt: part("Kallistuskytkin (lasiputki)", INPUT, 60, 80, PALE, { b: "1 2" }, `<path d="M20 80V48M40 80V48" stroke="#8b9398" stroke-width="2.5"/>` + box(18, 6, 24, 46, "#e3edf2", 11) + dot(30, 42, 8, "#8b9398")),
+  ir1838: part("Infrapunavastaanotin VS1838B", INPUT, 80, 80, PALE, { b: "OUT GND VCC" }, box(24, 6, 32, 32, BLACK) + dot(40, 24, 12, "#3a4046")),
+
   servo: part("Servo SG90", MOVE, 120, 80, BLUE, { l: "GND VCC SIG" }, `<circle cx="84" cy="40" r="18" fill="#174a85"/><rect x="50" y="35" width="60" height="10" rx="5" fill="#f4f4f4"/>`),
   dcmotor: part("Tasavirtamoottori", MOVE, 90, 70, PALE, { b: "1 2" }, metal(16, 8, 50, 36) + `<rect x="66" y="22" width="18" height="8" fill="#6e777d"/>`, { value: "6 V" }),
   l298n: part("Moottoriohjain L298N", MOVE, 220, 170, RED, { b: "12V GND 5V . ENA IN1 IN2 IN3 IN4 ENB", b0: 20, l: "OUT1 OUT2", r: "OUT3 OUT4" }, chip(76, 26, 68, 56)),
   relay: part("Relemoduuli", MOVE, 140, 80, BLUE, { l: "VCC GND IN", r: "NO COM NC" }, `<rect x="44" y="18" width="50" height="44" rx="3" fill="#174a85" stroke="#0e3058"/>`, { value: "5 V" }),
+  stepper28: part("Askelmoottori 28BYJ-48 (5 V)", MOVE, 160, 130, PALE, { l: "A B C D +" }, `<path d="M52 25H70M52 45H70M52 65H70M52 85H70M52 105H70" stroke="#8b9398" stroke-width="3"/>` + dot(104, 65, 44, "#c4cacd", "#8b9398") + dot(104, 65, 9, "#c9a24b")),
+  uln2003: part("Askelmoottoriajuri ULN2003", MOVE, 200, 160, GREEN, { l: "IN1 IN2 IN3 IN4 . - +", r: "A B C D +", r0: 30 }, chip(64, 84, 72, 30) + ["A", "B", "C", "D"].map((c, i) => dot(76 + i * 16, 44, 6, "#e8c9c9", "#8b9398")).join(""), { joined: true }),
   nema17: nema("Askelmoottori NEMA 17", "17HS4023"),
   nema17b: nema("Askelmoottori NEMA 17", "17HD3003-22B"),
   a4988: stepstick("A4988", RED, "EN MS1 MS2 MS3 RST SLP STEP DIR", "VMOT GND 2B 2A 1A 1B VDD GND"),
@@ -183,6 +244,11 @@ export const LIBRARY = {
   mist: part("Ultraäänisumutin (USB)", MOVE, 170, 90, GREEN, { l: "5V GND" }, metal(36, 30, 20, 30) + chip(66, 34, 16, 22) + dot(130, 45, 30, "#dfe4e6") + dot(130, 45, 18, "#4a5156")),
   buzzer: part("Summeri", MOVE, 60, 66, PALE, { b: "+ -" }, `<circle cx="30" cy="26" r="20" fill="#23272b"/><circle cx="30" cy="26" r="4" fill="#6e777d"/>`, { value: "aktiivinen" }),
 
+  rc522: part("RFID-lukija RC522 (kortti ja avaimenperä)", RADIO, 200, 170, BLUE, { b: "SDA SCK MOSI MISO IRQ GND RST 3.3V" }, [0, 8, 16].map(d => `<rect x="${24 + d}" y="${12 + d}" width="${152 - 2 * d}" height="${92 - 2 * d}" rx="10" fill="none" stroke="#c9a24b" stroke-width="3"/>`).join("") + chip(84, 46, 32, 26)),
+  sdcard: part("SD-korttimoduuli (SPI)", RADIO, 220, 170, BLUE, { l: "GND 3V3 5V CS MOSI SCK MISO GND" }, `<path d="M84 8h124v154H84z" fill="#c4cacd" stroke="#8b9398"/><path d="M208 40a44 44 0 0 0 0 90z" fill="${BLUE}"/>`, { joined: true }),
+  hc595: dip("Siirtorekisteri 74HC595", RADIO, "Q1 Q2 Q3 Q4 Q5 Q6 Q7 GND", "VCC Q0 DS OE STCP SHCP MR Q7S", "74HC595"),
+  max7219ic: dip("LED-ohjainpiiri MAX7219 (24 jalkaa)", RADIO, "DIN DIG0 DIG4 GND DIG6 DIG2 DIG3 DIG7 GND DIG5 DIG1 CS", "DOUT SEGD SEGDP SEGE SEGC V+ ISET SEGG SEGB SEGF SEGA CLK", "MAX7219"),
+  ds1302: part("Kello DS1302", RADIO, 190, 120, GRASS, { l: "VCC GND CLK DAT RST" }, chip(54, 34, 34, 46) + dot(138, 60, 38, BLACK, "#5c656b") + `<path d="M116 56h40M116 64h40" stroke="#c4cacd" stroke-width="4"/>`),
   ds3231: part("Kello DS3231 (I2C)", RADIO, 140, 100, BLUE, { b: "32K SQW SCL SDA VCC GND" }, chip(30, 14, 34, 42) + dot(100, 36, 22, "#c4cacd", "#8b9398")),
   nrf24: part("Radio NRF24L01", RADIO, 180, 80, BLACK, { b: "GND VCC CE CSN SCK MOSI MISO IRQ" }, chip(50, 12, 24, 24) + `<path d="M110 14h50v8h-44v8h44v8h-44" stroke="#c9a24b" stroke-width="3" fill="none"/>`),
   nrf24pa: part("Radio NRF24L01+PA+LNA (antenni)", RADIO, 240, 80, BLACK, { b: "GND VCC CE CSN SCK MOSI MISO IRQ", b0: 20 }, metal(60, 10, 60, 28) + box(170, 18, 30, 14, "#c9a24b") + box(200, 14, 80, 22, "#2b2f33", 8)),
@@ -193,6 +259,7 @@ export const LIBRARY = {
   i2chub: part("I2C-jakaja, 8 paikkaa", RADIO, 440, 130, PURPLE, { l: "GND VCC SDA SCL", t: "GND VCC SDA SCL . GND VCC SDA SCL . GND VCC SDA SCL . GND VCC SDA SCL", t0: 60, b: "GND VCC SDA SCL . GND VCC SDA SCL . GND VCC SDA SCL . GND VCC SDA SCL", b0: 60 }, ["#23272b", "#d62828", "#1c7ed6", "#e3b505"].map((c, i) => `<path d="M60 ${50 + i * 10}h360" stroke="${c}" stroke-width="4"/>`).join(""), { joined: true }),
   picamera: part("Raspberry Pi -kamera", RADIO, 110, 120, GREEN, { b: "CSI" }, chip(35, 18, 40, 40) + dot(55, 38, 13, "#4a5156", "#8b9398") + box(25, 70, 60, 12, "#e9ecea")),
 
+  mb102: part("Koekytkentälevyn virtalähde MB102", POWER, 220, 200, BLACK, { l: "DC+ DC-", r: "+a -a . 3.3V 5V GND . +f -f" }, box(8, 118, 60, 40, "#2b2f33") + metal(20, 6, 44, 62) + box(86, 122, 34, 34, "#8b9398") + box(94, 130, 18, 18, "#f4f4f4") + dot(96, 92, 8, "#2f9e55") + [20, 160].map(y => box(126, y, 34, 14, "#e3b505", 1)).join(""), { value: "5 V / 5 V", joined: true }),
   mp1584: converter("Jännitteenmuunnin MP1584EN", 150, GREEN, chip(48, 22, 18, 24) + box(76, 22, 30, 30, "#9aa3a8")),
   lm2596: converter("Jännitteenmuunnin LM2596", 200, BLUE, can(56, 40, 13) + box(76, 18, 24, 30, "#23272b") + coil(120, 44, 14) + can(148, 40, 12)),
   lm2596d: converter("Jännitteenmuunnin LM2596, näyttö", 230, BLUE, can(58, 44, 12) + coil(170, 44, 14) + screen(82, 24, 66, 34) + `<text x="115" y="41" text-anchor="middle" dominant-baseline="central" style="fill:#5a2226;font-size:22px">8.8.8</text>`),
@@ -209,11 +276,12 @@ export const LIBRARY = {
   transistor: part("Transistori / MOSFET", BASIC, 70, 76, PALE, { b: "B/G C/D E/S" }, `<path d="M15 34V24a20 16 0 0 1 40 0v10z" fill="#23272b"/>`, { value: "2N2222" }),
   battery: part("Virtalähde / akku", POWER, 110, 70, DARK, { r: "+ -" }, `<rect x="12" y="16" width="70" height="38" rx="5" fill="#e07a2f"/><path d="M28 35h12M34 29v12M58 35h12" stroke="#fff" stroke-width="3"/>`, { value: "9 V" }),
   rail: part("Jakokisko", BASIC, 180, 40, PALE, { t: "1 2 3 4 5 6 7 8" }, `<path d="M14 26h152" stroke="#c9a24b" stroke-width="6" stroke-linecap="round"/>`, { bus: true }),
-  bread400: breadboard(30),
-  bread170: breadboard(17)
+  bread830: breadboard(63, 830),
+  bread400: breadboard(30, 400),
+  bread170: breadboard(17, 170)
 };
 
-export const CATEGORIES = [BOARD, SENSE, SCREEN, LIGHT, INPUT, MOVE, RADIO, POWER, BASIC];
+export const CATEGORIES = [BOARD, SENSE, KIT, SCREEN, LIGHT, INPUT, MOVE, RADIO, POWER, BASIC];
 
 // A part of the user's own: only a name and a list of pin names.
 function customDef(p) {
@@ -236,7 +304,7 @@ export function defOf(p) {
 export const pinOf = (p, id) => defOf(p).pins.find(x => x.id === id);
 
 export function pinKind(label) {
-  if (/^(GND|-|-[af]|K|VSS|IN-|OUT-|ohut-mus|paksu-mus)$/i.test(label)) return "gnd";
-  if (/^(5V|VIN|VCC|VDD|3V3|3\.3V|3Vo|12V|\+|\+[af]|VMOT|VM|VIO|IN\+|OUT\+|ohut-pun)$/i.test(label)) return "power";
+  if (/^(GND|-|-[af]|K|VSS|IN-|OUT-|DC-|ohut-mus|paksu-mus)$/i.test(label)) return "gnd";
+  if (/^(5V|VIN|VCC|VDD|3V3|3\.3V|3Vo|12V|\+|\+[af]|V\+|\+VS|VMOT|VM|VIO|IN\+|OUT\+|DC\+|ohut-pun)$/i.test(label)) return "power";
   return "signal";
 }

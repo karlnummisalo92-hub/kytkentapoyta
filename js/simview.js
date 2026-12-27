@@ -1,6 +1,6 @@
 // simview.js - the simulation on the screen: runs the program in real time, draws what the parts do, and moves the timeline.
 import { Sim } from "./sim.js";
-import { CONTROLS, ledColor, isStrip, isSwitch, countOf } from "./circuit.js";
+import { CONTROLS, PRESS, ledColor, isStrip, isSwitch, countOf } from "./circuit.js";
 import { current, onChange } from "./store.js";
 import { defOf, KEYS, DIGITS, digit, discAt } from "./parts.js";
 import { esc, render, setPlay } from "./editor.js";
@@ -24,7 +24,7 @@ export function startSim() {
   $("simCode").innerHTML = lines.map(l => `<span>${esc(l) || " "}</span>`).join("");
   $("simOut").textContent = ""; $("simSerial").hidden = $("simSend").hidden = true;
   drawControls();
-  setPlay(touchPart, sim.c.parts.some(o => o.x.type === "button" || (KEYS[o.x.type] && o.x.type !== "ky022")) ? "Paina painiketta napauttamalla sitä." : "");
+  setPlay(touchPart, sim.c.parts.some(o => ["button", "ky004"].includes(o.x.type) || KEYS[o.x.type]?.[0].length > 1) ? "Paina painiketta napauttamalla sitä." : "");
   mount();
   run.raf = requestAnimationFrame(frame);
 }
@@ -153,7 +153,7 @@ function press(id, down, key) {
   // even the quickest tap lasts long enough for the program to notice it
   sim.at(Math.max(sim.t, grip.from + 8e4), () => { if (grips.get(id) === grip) { grips.delete(id); sim.release(o); } });
 }
-const pressable = x => x.type === "button" || x.type === "joystick" || x.type === "ttp223";
+const pressable = x => x.type in PRESS;
 function flip(o, k) {
   o.s[k] = o.s[k] ? 0 : 1; run.sim.dirty = true;
   $("simCtl").querySelector(`[data-ctl="${o.x.id}"] [data-k="${k}"]`)?.setAttribute("aria-pressed", !!o.s[k]);
@@ -179,7 +179,7 @@ function drawControls() {
     const rows = (CONTROLS[x.type] || []).map(([k, label, min, max, , unit]) => max === 1
       ? `<button data-k="${k}" aria-pressed="false">${label}</button>`
       : `<label>${label} <output>${number(s[k])} ${unit}</output><input type="range" data-k="${k}" data-unit="${unit}" min="${min}" max="${max}" value="${s[k]}"></label>`);
-    return `<div data-ctl="${x.id}"${rows.length + pressable(x) === 1 && !KEYS[x.type] && !rows[0]?.startsWith("<label") ? ' class="line"' : ""}><b>${name}</b>${rows.join("")}${pressable(x) ? `<button data-hold>Paina</button>` : ""}${KEYS[x.type] ? `<div class="keys"${KEYS[x.type].length === 17 ? ' style="--cols:5"' : ""}>${KEYS[x.type].map(([k]) => `<button data-hold data-key="${k}">${k}</button>`).join("")}</div>` : ""}</div>`;
+    return `<div data-ctl="${x.id}"${rows.length + pressable(x) === 1 && !KEYS[x.type] && !rows[0]?.startsWith("<label") ? ' class="line"' : ""}><b>${name}</b>${rows.join("")}${pressable(x) ? `<button data-hold>${PRESS[x.type]}</button>` : ""}${KEYS[x.type] ? `<div class="keys"${KEYS[x.type].length !== 16 ? ` style="--cols:${KEYS[x.type].length === 17 ? 5 : KEYS[x.type].length}"` : ""}>${KEYS[x.type].map(([k]) => `<button data-hold data-key="${k}">${k}</button>`).join("")}</div>` : ""}</div>`;
   }).join("");
 }
 const owner = e => e.target.closest("[data-ctl]")?.dataset.ctl;
@@ -227,12 +227,26 @@ const pixels = (g, v) => g.querySelectorAll("[data-n]").forEach(e => { const c =
 const all = (g, colors) => g.querySelectorAll("[data-n]").forEach((e, i) => set(e, { fill: colors[i] || DARK }));
 const lines = (type, color) => [DIGITS[type].map(d => digit(...d).map(p => `<path data-n d="${p}" stroke-width="4" stroke-linecap="round"/>`).join("")).join(""), (g, bytes) => g.querySelectorAll("[data-n]").forEach((e, i) => set(e, { stroke: (bytes[i >> 3] || 0) >> (i & 7) & 1 ? color : "#1d2226" }))];
 const mixed = on => [0, 1, 2].map(i => Math.round(on.reduce((s, [c, k]) => s + c[i] * k, 0) / Math.max(1, on.reduce((s, q) => s + q[1], 0))));
+const SEG_COLORS = [[/vihre|green/i, "#2fd65a"], [/sini|blue/i, "#3d7bff"], [/valko|white/i, "#ffffff"], [/kelta|yellow/i, "#ffd21f"]];
+const LAMPS = { rgb5050: [55, 38, 14], ky009: [42, 50, 12], ky016: [42, 50, 19], ky011: [28, 40, 18], ky029: [28, 40, 12], ky034: [40, 40, 18], ky005: [29, 40, 11, "#b04dff"], ky008: [8, 40, 7, "#ff2a1f"], ky027: [54, 62, 15, "#ff3b30"] };
 const KNOB = { pot: "40 28", pwmmotor: "80 45" }; // the centre of each knob
 
 // what is drawn over a part, and the function that changes it: [svg, (group, value) => {}]
 function face(x) {
   const d = defOf(x), id = x.id;
   if (d.board) { if (!BOARD_LED[x.type]) return null; const [cx, cy] = BOARD_LED[x.type]; return [lamp(id, cx, cy, 5) + `<text x="${cx + 10}" y="${cy}" dominant-baseline="central" fill="#fff">L</text>`, (g, v) => light(g, "#ffd21f", v.board)]; }
+  if (x.type === "seg1" || x.type === "seg4") {
+    const color = SEG_COLORS.find(c => c[0].test(x.value))?.[1] || "#ff4a3d";
+    return [DIGITS[x.type].map(q => digit(...q).map(p => `<path data-n d="${p}" stroke-width="4" stroke-linecap="round"/>`).join("")).join(""), (g, v) => g.querySelectorAll("[data-n]").forEach((e, i) => set(e, { stroke: v.glow[i] > 0.04 ? color : "#3a4046", opacity: v.glow[i] > 0.04 ? 0.4 + 0.6 * v.glow[i] : 1 }))];
+  }
+  if (x.type === "matrix8") return [Array.from({ length: 64 }, (_, i) => `<circle data-n cx="${30 + i % 8 * 20}" cy="${60 + (i >> 3) * 20}" r="7.5"/>`).join(""), (g, v) => g.querySelectorAll("[data-n]").forEach((e, i) => set(e, { fill: v.glow[i] > 0.04 ? "#ff4a3d" : "#4a5156", opacity: v.glow[i] > 0.04 ? 0.4 + 0.6 * v.glow[i] : 1 }))];
+  if (LAMPS[x.type]) { const [cx, cy, r, color] = LAMPS[x.type]; return [lamp(id, cx, cy, r), (g, v) => { if (!v.rgb) return light(g, v.phase === undefined ? color : `hsl(${v.phase * 51} 95% 58%)`, v.glow); const top = Math.max(...v.rgb); light(g, top ? `rgb(${v.rgb.map(c => Math.round(c / top * 255)).join(" ")})` : "#888", top / 255); }]; }
+  if (x.type === "uln2003") return [[0, 1, 2, 3].map(i => `<circle data-n cx="${76 + i * 16}" cy="44" r="6"/>`).join(""), (g, v) => all(g, v.on.map(k => k ? "#ff3b30" : ""))];
+  if (x.type === "stepper28") return [`<g><circle cx="104" cy="65" r="17" fill="#c9a24b"/><path d="M104 65V40" stroke="#174a85" stroke-width="6" stroke-linecap="round"/></g>`, (g, v) => set(g.lastElementChild, { transform: `rotate(${v.angle} 104 65)` })];
+  if (x.type === "mb102") return [`<circle cx="96" cy="92" r="8"/>`, (g, v) => set(g.firstElementChild, { fill: v.on ? "#3ddc68" : DARK })];
+  if (x.type === "rc522") return [`<rect x="48" y="20" width="104" height="72" rx="8" fill="#f4f4f4" stroke="var(--accent)" stroke-width="4"/><text x="100" y="58" text-anchor="middle" fill="#23272b"></text>`, (g, v) => { set(g, { opacity: v.key === null ? 0 : 0.92 }); if (v.key) g.lastElementChild.textContent = v.key; }];
+  if (x.type === "ky006" || x.type === "ky012") return [`<path d="M77 26a20 20 0 0 1 0 28M84 18a30 30 0 0 1 0 44M7 26a20 20 0 0 0 0 28M0 18a30 30 0 0 0 0 44" fill="none" stroke="var(--accent)" stroke-width="4" stroke-linecap="round"/>`, (g, v) => set(g, { opacity: v.hz ? 1 : 0 })];
+  if (["ky002", "ky004", "ky031", "ky036"].includes(x.type)) return [`<rect x="2" y="2" width="${d.w - 36}" height="${d.h - 4}" rx="8" fill="none" stroke="var(--accent)" stroke-width="4"/>`, (g, v) => set(g, { opacity: v.down ? 1 : 0 })];
   if (x.type === "led") return [lamp(id, 25, 22, 15), (g, v) => light(g, ledColor(x)[1], v.glow)];
   if (x.type === "rgbled") return [lamp(id, 45, 20, 14), (g, v) => { const top = Math.max(...v.rgb); light(g, top ? `rgb(${v.rgb.map(c => Math.round(c / top * 255)).join(" ")})` : "#888", top / 255); }];
   if (x.type === "ws2812panel" || x.type === "ws2812disc") { // the LEDs are where they are on the real part
@@ -271,13 +285,14 @@ function face(x) {
   if (x.type === "latch") return [`<rect x="34" y="48" width="32" height="24" rx="3" fill="#c9cfcc" stroke="var(--accent)" stroke-width="4"/>`, (g, v) => set(g, { opacity: v.on ? 1 : 0 })];
   if (x.type === "rocker") return [`<rect x="36" y="18" width="40" height="32" rx="3" fill="var(--accent)" opacity=".55"/>`, (g, v) => set(g.firstElementChild, { y: v.on ? 50 : 18 })];
   if (x.type === "ttp223") return [`<circle cx="45" cy="34" r="29" fill="none" stroke="var(--accent)" stroke-width="5"/>`, (g, v) => set(g, { opacity: v.down ? 1 : 0 })];
-  if (KEYS[x.type]) return x.type === "ky022" ? [`<circle cx="40" cy="28" r="16" fill="none" stroke="var(--accent)" stroke-width="4"/>`, (g, v) => set(g, { opacity: v.key === null ? 0 : 1 })] : [KEYS[x.type].map(([k, kx, ky, w, h]) => `<rect data-n="${k}" x="${kx}" y="${ky}" width="${w}" height="${h}" rx="5" fill="none" stroke="var(--accent)" stroke-width="4"/>`).join(""), (g, v) => g.querySelectorAll("[data-n]").forEach(e => set(e, { opacity: e.dataset.n === v.key ? 1 : 0 }))];
+  if (KEYS[x.type]) return KEYS[x.type][0].length === 1 ? [`<circle cx="40" cy="${x.type === "ir1838" ? 24 : 28}" r="16" fill="none" stroke="var(--accent)" stroke-width="4"/>`, (g, v) => set(g, { opacity: v.key === null ? 0 : 1 })] : [KEYS[x.type].map(([k, kx, ky, w, h]) => `<rect data-n="${k}" x="${kx}" y="${ky}" width="${w}" height="${h}" rx="5" fill="none" stroke="var(--accent)" stroke-width="4"/>`).join(""), (g, v) => g.querySelectorAll("[data-n]").forEach(e => set(e, { opacity: e.dataset.n === v.key ? 1 : 0 }))];
   if (x.type === "slidepot") return [`<rect x="112" y="16" width="28" height="48" fill="${d.color}"/><rect x="44" y="24" width="164" height="32" fill="#c4cacd"/><rect x="52" y="37" width="148" height="6" rx="3" fill="#23272b"/><rect x="114" y="18" width="24" height="44" rx="3" fill="#ffd21f"/>`, null];
   if (x.type === "pwmmotor") return [`<circle cx="80" cy="45" r="26" fill="#23272b"/><path d="M80 45V26" stroke="#fff" stroke-width="4" stroke-linecap="round"/>`, null];
   if (x.type === "servo") return [`<rect x="49" y="34" width="62" height="12" fill="${d.color}"/><circle cx="84" cy="40" r="18" fill="#174a85"/><rect x="78" y="8" width="12" height="38" rx="6" fill="#f4f4f4"/>`, (g, v) => set(g.lastElementChild, { transform: `rotate(${v.angle - 90} 84 40)` })];
   if (x.type === "relay") return [`<circle cx="69" cy="32" r="6"/><text x="69" y="50" text-anchor="middle" fill="#fff"></text>`, (g, v) => { set(g.firstElementChild, { fill: v.on ? "#3ddc68" : DARK }); g.lastElementChild.textContent = v.on ? "vetää" : "lepää"; }];
   if (x.type === "dcmotor") return [`<circle cx="41" cy="26" r="15" fill="#6e777d"/><path class="spin" d="M41 13v26M28 26h26" stroke="#f4f4f4" stroke-width="4"/>`, (g, v) => { const s = g.lastElementChild.style, on = Math.abs(v.speed) > 0.05; s.animationName = on ? "spin" : "none"; s.animationDuration = `${on ? (0.5 / Math.abs(v.speed)).toFixed(2) : 1}s`; s.animationDirection = v.speed < 0 ? "reverse" : "normal"; }];
   if (x.type === "lcd2004") return [`<rect x="56" y="22" width="228" height="106" rx="3" stroke="#142c6b"/>` + [40, 64, 88, 112].map(y => `<text class="lcd" x="62" y="${y}" textLength="216" lengthAdjust="spacingAndGlyphs" style="fill:#fff"></text>`).join(""), (g, v) => { set(g.firstElementChild, { fill: !v.on ? "#1a2a55" : v.light ? "#2456d6" : "#1b3a8c" }); g.querySelectorAll("text").forEach((e, i) => { const s = v.on ? (v.lines[i] || "").padEnd(20).slice(0, 20) : ""; if (e.textContent !== s) e.textContent = s; }); }];
+  if (x.type === "lcd1602") return [`<rect x="56" y="60" width="268" height="70" rx="3" stroke="#142c6b"/>` + [84, 112].map(y => `<text class="lcd" x="64" y="${y}" textLength="252" lengthAdjust="spacingAndGlyphs" style="fill:#fff"></text>`).join(""), (g, v) => { set(g.firstElementChild, { fill: v.light ? "#2456d6" : "#16306e" }); g.querySelectorAll("text").forEach((e, i) => { const s = v.on ? (v.lines[i] || "").padEnd(16).slice(0, 16) : ""; if (e.textContent !== s) e.textContent = s; }); }];
   if (x.type === "lcd") return [`<rect x="56" y="26" width="168" height="58" rx="3" stroke="#1d5232"/>` + [48, 70].map(y => `<text class="lcd" x="62" y="${y}" textLength="156" lengthAdjust="spacingAndGlyphs"></text>`).join(""), (g, v) => { const t = g.querySelectorAll("text"); set(g.firstElementChild, { fill: !v.on ? "#5b6b40" : v.light ? "#c6ee5a" : "#8fa651" }); t.forEach((e, i) => { const s = v.on ? (v.lines[i] || "").padEnd(16).slice(0, 16) : ""; if (e.textContent !== s) e.textContent = s; }); }];
   if (x.type === "buzzer") return [`<path d="M53 12a20 20 0 0 1 0 28M60 5a30 30 0 0 1 0 42M7 12a20 20 0 0 0 0 28M0 5a30 30 0 0 0 0 42" fill="none" stroke="var(--accent)" stroke-width="4" stroke-linecap="round"/>`, (g, v) => set(g, { opacity: v.hz ? 1 : 0 })];
   if (x.type === "pot") return [`<circle cx="40" cy="28" r="22" fill="#2b6cb0"/><path d="M40 28V11" stroke="#fff" stroke-width="4" stroke-linecap="round"/>`, null];
