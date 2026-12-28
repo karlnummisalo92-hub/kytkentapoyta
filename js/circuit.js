@@ -208,7 +208,7 @@ export const CONTROLS = {
 export const PRESS = { button: "Paina", joystick: "Paina", ttp223: "Paina", ky004: "Paina", ky002: "Täräytä", ky031: "Koputa", ky036: "Kosketa" };
 export const isSwitch = x => CONTROLS[x.type]?.[0][3] === 1 && x.type !== "pir"; // a tap on the drawing turns it
 
-const SOURCES = new Set(["battery", "aa6", "makita"]);
+export const SOURCES = new Set(["battery", "aa6", "makita"]);
 
 export class Circuit {
   constructor(p) {

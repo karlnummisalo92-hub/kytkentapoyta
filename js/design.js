@@ -4,6 +4,7 @@ import { LIBRARY, RESISTORS, TRANSISTORS, defOf, pinOf, pinKind } from "./parts.
 import { infoOf, meaningOf } from "./describe.js";
 import { flat, partNames } from "./tags.js";
 import { newId } from "./store.js";
+import { SOURCES, isStrip } from "./circuit.js";
 
 const FORMAT = "kytkentapoyta-design";
 const text = (v, max) => typeof v === "string" || typeof v === "number" ? String(v).trim().slice(0, max) : "";
@@ -76,14 +77,17 @@ export function build(p, d, colorOf) {
   if (d.code) p.code = d.code + "\n";
 }
 
+const isHeavy = x => isStrip(x) || ["strip12", "cctstrip", "transistor"].includes(x.type) || ["Moottorit ja ohjaus", "Virransyöttö ja mittarit"].includes(defOf(x).cat);
 // Joins the pins of one net with the shortest wires. The user's own wires stay when they are inside the net.
+// What takes much current is joined straight to the power source, so that the current does not go through the pins of a board or a small module.
 function join(p, net, oldWires, colorOf) {
   const index = e => net.findIndex(n => n.p === e.p && n.pin === e.pin), group = net.map((e, i) => i);
   const merge = (i, j) => { const from = group[j], to = group[i]; group.forEach((g, k) => { if (g === from) group[k] = to; }); };
   net.forEach((e, j) => { const x = p.parts.find(q => q.id === e.p); if (defOf(x).joined) merge(net.findIndex(n => n.p === e.p && pinOf(x, n.pin).label === pinOf(x, e.pin).label), j); }); // no wire where the part itself joins the pins
   for (const w of oldWires) { const i = index(w.a), j = index(w.b); if (i >= 0 && j >= 0) { p.wires.push(w); merge(i, j); } }
   const at = net.map(e => { const x = p.parts.find(q => q.id === e.p), q = pinOf(x, e.pin); return [x.x + q.x, x.y + q.y]; });
-  const pairs = net.flatMap((_, i) => net.slice(i + 1).map((_, k) => [i, i + 1 + k])).map(([i, j]) => [Math.hypot(at[i][0] - at[j][0], at[i][1] - at[j][1]), i, j]).sort((a, b) => a[0] - b[0]);
+  const kind = net.map(e => { const x = p.parts.find(q => q.id === e.p); return SOURCES.has(x.type) ? 1 : isHeavy(x) ? 2 : 0; }), straight = (i, j) => kind[i] + kind[j] === 3 ? -1e6 : 0;
+  const pairs = net.flatMap((_, i) => net.slice(i + 1).map((_, k) => [i, i + 1 + k])).map(([i, j]) => [Math.hypot(at[i][0] - at[j][0], at[i][1] - at[j][1]) + straight(i, j), i, j]).sort((a, b) => a[0] - b[0]);
   for (const [, i, j] of pairs) if (group[i] !== group[j]) { p.wires.push({ id: newId(), a: net[i], b: net[j], color: colorOf(p, net[i], net[j]) }); merge(i, j); }
 }
 
