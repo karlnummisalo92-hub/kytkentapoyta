@@ -124,6 +124,10 @@ const PARTS = {
   tilt: { els: ({ n, s }) => s.on ? [R(n("1"), n("2"), 0.1)] : [] },
   irphoto: { els: ({ n, s }) => [R(n("A"), n("K"), 1e6 * 0.002 ** (s.ir / 100))] },
   lm35: { on: ["+VS", "GND"], min: 3.9, els: ({ n, s, m }) => [S(n("VOUT"), n("GND"), m.on ? Math.max(0, s.temp / 100) : 0, 10)] },
+  irrx: { on: ["VCC", "GND"], els: ({ n }) => [R(n("DAT"), n("VCC"), 1e4)] },
+  irtx: { on: ["VCC", "GND"], think: o => { o.m.lit = o.m.on && o.v("DAT") - o.v("GND") > 2; }, els: ({ n, m }) => [R(n("DAT"), n("GND"), 1e5), ...(m.lit ? [R(n("VCC"), n("GND"), 250, "led")] : [])] },
+  track5000: { on: ["VCC", "GND"], els: o => [level("AO", s => 0.05 + 0.009 * s.dark)(o), level("DO", s => +(s.dark > 50))(o)] },
+  servotester: { on: ["+", "-"], els: o => [level("S", () => 0.08, 1000, "+", "-")(o)] },
   ir1838: { on: ["VCC", "GND"], els: ({ n }) => [R(n("OUT"), n("VCC"), 3e4)] },
   waterlevel: black(s => 0.7 * Math.sqrt(s.wet / 100)),
   rgb5050: lamps(RGB, 150),
@@ -165,7 +169,7 @@ const PARTS = {
   ky009: lamps(RGB, 12, "-"), ky016: lamps(RGB, 150, "-"), ky011: lamps(TWO, 12, "-"), ky029: lamps(TWO, 12, "-")
 };
 PARTS.ky012 = PARTS.ky006;
-PARTS.irremote = PARTS.ky022; PARTS.nema17b = PARTS.nema17;
+PARTS.irremote = PARTS.ky022; PARTS.ttmotor = PARTS.dcmotor; PARTS.nema17b = PARTS.nema17;
 const STRIP = { ws2812: "5V", ws2812panel: "5V", ws2812disc: "5V", ws2811: "12V", ws2813: "5V", ws2815: "12V", sk6812: "5V" };
 for (const [t, p] of Object.entries(STRIP)) PARTS[t] = { strip: p, on: [p, "GND"], min: p === "12V" ? 8 : 0, els: ({ n, v, s }) => s.amps ? [R(n(p), n("GND"), Math.max(1, (p === "5V" ? 5 : 12) / s.amps))] : [] };
 export const isStrip = x => x.type in STRIP;
@@ -177,6 +181,7 @@ export const CONTROLS = {
   joystick: [["x", "Vaaka", 0, 100, 50, "%"], ["y", "Pysty", 0, 100, 50, "%"]], pir: [["move", "Liikettä", 0, 1, 0, "liikettä", "ei liikettä"]],
   slidepot: [["turn", "Asento", 0, 100, 50, "%"]], mq9: [["gas", "Kaasua", 0, 100, 5, "%"]], pwmmotor: [["turn", "Nopeus", 0, 100, 50, "%"]], pwmdimmer: [["turn", "Kirkkaus", 0, 100, 50, "%"]],
   latch: [["on", "Painettu pohjaan", 0, 1, 0, "pohjassa", "ylhäällä"]], rocker: [["on", "Päällä", 0, 1, 0, "päällä", "pois"]], rfrelay: [["on", "Kaukosäädin", 0, 1, 0, "vetää", "lepää"]],
+  track5000: [["dark", "Pinnan tummuus", 0, 100, 10, "%"]], servotester: [["turn", "Nuppi", 0, 100, 50, "%"], ["auto", "Edestakaisin", 0, 1, 0, "automaatti", "käsisäätö"]],
   tilt: [["on", "Kallistettu", 0, 1, 0, "johtaa", "ei johda"]], irphoto: [["ir", "Infrapunavaloa", 0, 100, 10, "%"]], lm35: [["temp", "Lämpötila", 0, 100, 21, "°C"]], waterlevel: [["wet", "Vettä", 0, 100, 0, "%"]], soilcmp: [["wet", "Kosteus", 0, 100, 30, "%"]],
   ky001: [["temp", "Lämpötila", -40, 100, 21, "°C"]], ky013: [["temp", "Lämpötila", -20, 100, 21, "°C"]], ky028: [["temp", "Lämpötila", -20, 100, 21, "°C"]], ky018: [["light", "Valoisuus", 0, 100, 60, "%"]],
   ky035: [["mag", "Magneetti", -100, 100, 0, "%"]], ky024: [["mag", "Magneetti", -100, 100, 0, "%"]], ky026: [["fire", "Liekki", 0, 100, 0, "%"]], ky037: [["sound", "Ääni", 0, 100, 0, "%"]], ky038: [["sound", "Ääni", 0, 100, 0, "%"]], ky039: [["bpm", "Syke", 40, 180, 70, "/min"]],

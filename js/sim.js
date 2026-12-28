@@ -315,7 +315,7 @@ class IRData { constructor() { Object.assign(this, { protocol: 0, address: 0, co
 class decode_results { constructor() { Object.assign(this, { value: 0, decode_type: 0, bits: 0, repeat: 0 }); } }
 class IRrecv {
   constructor($, pin = -1) { Object.assign(this, { $, pin, decodedIRData: new IRData() }); }
-  get part() { const { $ } = this, o = $.near(this.pin, ["ky022", "irremote", "ir1838"], ["S", "OUT"])[0]; if (!o) $.warn("ir" + this.pin, `Infrapunavastaanotinta ei ole kytketty pinniin ${this.$.label(this.pin)}.`); $.settle(); if (o && !o.m.on) $.warn("power" + o.x.id, `"${$.names.get(o.x.id)}" ei saa virtaa. Kytke sen ${o.x.type === "ir1838" ? "VCC ja GND" : "+ ja -"}.`); return o?.m.on ? o.s : {}; }
+  get part() { const { $ } = this, o = $.near(this.pin, ["ky022", "irremote", "ir1838", "irrx"], ["S", "OUT", "DAT"])[0]; if (!o) $.warn("ir" + this.pin, `Infrapunavastaanotinta ei ole kytketty pinniin ${this.$.label(this.pin)}.`); $.settle(); if (o && !o.m.on) $.warn("power" + o.x.id, `"${$.names.get(o.x.id)}" ei saa virtaa. Kytke sen ${o.x.type === "ir1838" ? "VCC ja GND" : "+ ja -"}.`); return o?.m.on ? o.s : {}; }
   begin(pin) { this.pin = pin; this.enableIRIn(); } start() { this.enableIRIn(); } stop() {} enableIRIn() { this.part.frame = null; } isIdle() { return 1; } resume() { this.part.frame = null; } blink13() {} printIRResultShort() { this.$.say(this.decodedIRData.command ? `Protocol=NEC Address=0x0 Command=0x${this.decodedIRData.command.toString(16).toUpperCase()}\n` : ""); }
   decode(old) {
     this.$.due();
@@ -331,10 +331,10 @@ class IRsend { // a message also reaches the receivers of the same drawing
   constructor($, pin = 3) { this.$ = $; this.pin = pin; } begin(pin) { if (pin > 1) this.pin = pin; this.$.pinMode(this.pin, 1); } enableIROut() {}
   *sendNEC(address, command, repeats = 0) {
     const { $ } = this;
-    if (!$.near(this.pin, ["ky005", "led"], ["S", "A"]).length) $.warn("irsend", `Infrapunalähetintä ei ole kytketty pinniin ${$.label(this.pin)}.`);
+    if (!$.near(this.pin, ["ky005", "led", "irtx"], ["S", "A", "DAT"]).length) $.warn("irsend", `Infrapunalähetintä ei ole kytketty pinniin ${$.label(this.pin)}.`);
     for (let k = 0; k <= Math.min(repeats, 50); k++) {
       $.set(this.pin, 1, 0.3); yield* $.until($.t + (k ? 11800 : 67500)); $.set(this.pin, 1, 0);
-      for (const o of $.c.parts) if (["ky022", "irremote", "ir1838"].includes(o.x.type) && o.m.on) o.s.frame ||= { code: command & 255, address: address & 255, repeat: k > 0 };
+      for (const o of $.c.parts) if (["ky022", "irremote", "ir1838", "irrx"].includes(o.x.type) && o.m.on) o.s.frame ||= { code: command & 255, address: address & 255, repeat: k > 0 };
       if (k < repeats) yield* $.until($.t + 42000);
     }
   }
@@ -653,7 +653,7 @@ export class Sim {
   // ---- what the user presses ----
   hold(o, key) {
     o.s.down = 1; o.s.key = key ?? null; o.s.since = this.t; this.dirty = true;
-    if (key in NEC && ["ky022", "irremote", "ir1838"].includes(o.x.type)) {
+    if (key in NEC && ["ky022", "irremote", "ir1838", "irrx"].includes(o.x.type)) {
       const id = o.s.held = {}, send = repeat => { if (o.s.held !== id) return; if (o.m.on) o.s.frame ||= { code: NEC[key], repeat }; o.s.blink = this.t; this.at(this.t + 110000, () => send(true)); };
       this.at(this.t + 67500, () => send(false)); // the length of one message
     }
@@ -821,7 +821,7 @@ export class Sim {
       const id = o.x.id, i = tag => amps.get(`${id}:${tag}`) || 0, glow = a => a < 0.0002 ? 0 : Math.round(Math.min(1, a / 0.013) ** 0.45 * 50) / 50, name = `"${this.names.get(id)}"`;
       const burn = (tag, most = 0.032) => { if ((peak.get(`${id}:${tag}`) || 0) > most) this.warn("amps" + id, `${name}: virta on ${Math.round(peak.get(`${id}:${tag}`) * 1000)} mA, joten ledi voi palaa. Lisää sarjaan vastus${most > 0.05 ? "" : ", esimerkiksi 220 Ω"}.`); };
       const u = (a, b) => volt[o.n(a)] - volt[o.n(b)], near2 = v => Math.round(v * 100) / 100, type = o.x.type;
-      if (["led", "ledwired", "streetlamp", "ky005", "ky008", "ky027"].includes(type)) { burn("led"); show[id] = { glow: glow(i("led")) }; }
+      if (["led", "ledwired", "streetlamp", "ky005", "irtx", "ky008", "ky027"].includes(type)) { burn("led"); show[id] = { glow: glow(i("led")) }; }
       else if (["rgbled", "rgb5050", "ky009", "ky016"].includes(type)) { ["R", "G", "B"].forEach(c => burn(c)); show[id] = { rgb: ["R", "G", "B"].map(c => Math.round(glow(i(c)) * 255)) }; }
       else if (type === "ky011" || type === "ky029") { ["S", "M"].forEach(c => burn(c)); show[id] = { rgb: [...["S", "M"].map(c => Math.round(glow(i(c)) * 255)), 0] }; }
       else if (type === "seg1" || type === "seg4" || type === "matrix8") { const l = o.kind.els(o); l.forEach(e => burn(e.tag)); show[id] = { glow: l.map(e => this.byChip(e.a, e.b) ? 1 : glow(i(e.tag))) }; }
@@ -838,7 +838,11 @@ export class Sim {
       else if (type === "rc522") show[id] = { key: o.s.key ?? null };
       else if (type === "mb102") show[id] = { on: !!o.m.on };
       else if (isStrip(o.x)) show[id] = { colors: o.m.on ? o.s.colors || [] : [], count: countOf(o.x) };
-      else if (o.x.type === "servo") { if (o.s.angle !== undefined && !o.m.on) this.warn("power" + id, `${name} ei saa virtaa. Kytke VCC ja GND.`); show[id] = { angle: o.m.on ? o.s.angle ?? 90 : 90 }; }
+      else if (o.x.type === "servo") {
+        const by = this.c.on(o.n("SIG"), "servotester", "S")[0]; // 800 to 2200 microseconds, and by itself there and back in four seconds
+        if (by?.m.on) { const at = by.s.auto ? Math.abs((this.t / 2e6 + 0.5) % 2 - 1) : by.s.turn / 100; o.s.angle = Math.round((800 + 1400 * at - 544) / 1856 * 180); }
+        if (o.s.angle !== undefined && !o.m.on) this.warn("power" + id, `${name} ei saa virtaa. Kytke VCC ja GND.`); show[id] = { angle: o.m.on ? o.s.angle ?? 90 : 90 };
+      }
       else if (type === "filament") { burn("led", 0.15); show[id] = { glow: Math.round(Math.min(1, i("led") / 0.1) ** 0.45 * 50) / 50 }; }
       else if (type === "ky034") show[id] = { glow: glow(i("led")), phase: i("led") > 0.0002 ? Math.floor(this.t / 6e5) % 7 : 0 };
       else if (type === "ledflash") { burn("led"); show[id] = { glow: glow(i("led")), phase: i("led") > 0.0002 ? Math.floor(this.t / 4e5) % 2 : 0 }; }
@@ -859,7 +863,7 @@ export class Sim {
       else if (type === "ttp223") show[id] = { down: !!(o.m.on && o.s.down) };
       else if (KEYS[type]) show[id] = { key: o.s.key ?? null };
       else if (o.x.type === "relay") show[id] = { on: !!o.m.on };
-      else if (o.x.type === "dcmotor") show[id] = { speed: Math.round(clamp((volt[o.n("1")] - volt[o.n("2")]) / 6, -2, 2) * 50) / 50 };
+      else if (type === "dcmotor" || type === "ttmotor") show[id] = { speed: Math.round(clamp((volt[o.n("1")] - volt[o.n("2")]) / 6, -2, 2) * 50) / 50 };
       else if (type === "lcd" || type === "lcd2004") show[id] = { on: !!o.m.on, lines: o.s.lines || [], light: o.s.light !== false };
       else if (type in PRESS && type !== "joystick") show[id] = { down: !!o.s.down };
       else if (type === "buzzer" || type === "ky006" || type === "ky012") {

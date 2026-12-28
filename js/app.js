@@ -17,7 +17,7 @@ const clock = t => new Date(t).toLocaleTimeString("fi-FI", { hour: "2-digit", mi
 // ---- part list ----
 function thumb(d) { return `<svg viewBox="-16 -10 ${d.w + 32} ${d.h + 20}" aria-hidden="true">${partSvg(d)}</svg>`; }
 // places where a long name may be cut
-const JOINTS = /(moottori|jännite|jännitteen|kosketus|kytkentä|kosteus|dioksidi|laatu|virta|liikenne|säädin|ääni|infrapuna)(?=[a-zäö]{4})/gi;
+const JOINTS = /(moottori|jännite|jännitteen|kosketus|kytkentä|kosteus|dioksidi|laatu|virta|liikenne|säädin|ääni|infrapuna|vaihteisto|seuranta)(?=[a-zäö]{4})/gi;
 const soft = name => name.replace(JOINTS, "$1&shy;").replace(/\//g, "/<wbr>");
 function drawPalette() {
   const q = $("search").value.trim().toLowerCase();

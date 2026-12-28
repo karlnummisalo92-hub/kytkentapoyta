@@ -55,7 +55,7 @@ export const KEYS = {
   ttp226: keys("1 2 3 4 5 6 7 8", 4, 14, 14, 50, 44, 42, 36),
   irremote: [["▲", 62, 14, 26, 20], ["◀", 32, 38, 26, 20], ["OK", 62, 38, 26, 20], ["▶", 92, 38, 26, 20], ["▼", 62, 62, 26, 20], ...keys("1 2 3 4 5 6 7 8 9 * 0 #", 3, 32, 90, 30, 24, 26, 20)]
 };
-KEYS.ky022 = KEYS.ir1838 = KEYS.irremote.map(([n]) => [n]); // the same remote control, but it is not in the drawing
+KEYS.ky022 = KEYS.ir1838 = KEYS.irrx = KEYS.irremote.map(([n]) => [n]); // the same remote control, but it is not in the drawing
 KEYS.rc522 = [["Kortti"], ["Avain"]]; // the two tags of the kit
 const drawKeys = (type, fill, ink) => KEYS[type].map(([n, x, y, w, h]) => `${box(x, y, w, h, fill, 5)}<text x="${x + w / 2}" y="${y + h / 2}" text-anchor="middle" dominant-baseline="central" style="fill:${ink}">${n}</text>`).join("");
 
@@ -151,6 +151,7 @@ export const LIBRARY = {
   lcd12864: part("LCD 12864 ST7567S (I2C)", SCREEN, 160, 140, GREEN, { t: "GND VCC SCL SDA" }, screen(14, 46, 132, 78, "#20303a"), { value: "128x64" }),
   tft28: part("Värinäyttö TFT 2,8\" (SPI)", SCREEN, 300, 300, RED, { l: "VCC GND CS RESET DC SDI SCK LED SDO T_CLK T_CS T_DIN T_DO T_IRQ", r: "SD_CS SD_MOSI SD_MISO SD_SCK" }, screen(58, 24, 172, 252), { value: "ILI9341, 240x320" }),
   tft24: part("Värinäyttö TFT 2,4\" (SPI, 8 pinniä)", SCREEN, 200, 260, BLUE, { t: "GND VCC SCL SDA RST DC CS BL" }, screen(16, 44, 168, 200), { value: "240x320" }),
+  tft19: part("Värinäyttö TFT 1,9\" (SPI)", SCREEN, 300, 180, BLUE, { r: "GND VCC SCL SDA RES DC CS BLK" }, screen(24, 26, 212, 128), { value: "ST7789, 170x320" }),
   tft144: part("Värinäyttö TFT 1,44\" (SPI)", SCREEN, 220, 180, RED, { l: "VCC GND CS RESET A0 SDA SCK LED" }, screen(54, 16, 150, 148), { value: "ST7735, 128x128" }),
   tm1637: part("Numeronäyttö TM1637, 4 numeroa", SCREEN, 190, 90, BLUE, { r: "CLK DIO VCC GND" }, screen(12, 12, 136, 58) + digits("tm1637")),
   tm1637x6: part("Numeronäyttö TM1637, 6 numeroa", SCREEN, 270, 90, BLACK, { r: "VCC GND DIO CLK" }, screen(12, 12, 214, 58, "#0a0c0e") + digits("tm1637x6")),
@@ -173,6 +174,7 @@ export const LIBRARY = {
   mpu6050: part("Kiihtyvyysanturi MPU-6050", SENSE, 180, 80, BLUE, { b: "VCC GND SCL SDA XDA XCL AD0 INT" }, chip(78, 14, 24, 24)),
 
   waterlevel: part("Vedenpinnan anturi", SENSE, 200, 80, RED, { r: "S + -" }, `<path d="M8 12h120M8 26h120M8 40h120M8 54h120M8 68h120" stroke="#dfe4e6" stroke-width="4"/>`),
+  track5000: part("Viivanseuranta-anturi TCRT5000", SENSE, 100, 170, BLUE, { b: "VCC GND DO AO" }, box(26, -8, 48, 38, BLACK) + dot(39, 11, 9, "#6b8fc9") + dot(61, 11, 9, "#2b2f33", "#5c656b") + chip(36, 72, 28, 24) + dot(50, 52, 8, PALE, "#8b9398")),
   soilcmp: part("Maankosteusanturi, haarukka ja vertailukortti", SENSE, 230, 100, BLUE, { r: "VCC GND DO AO" }, box(-4, 8, 104, 84, PALE) + `<path d="M96 20H8l-8 9 8 9h64v24H8l-8 9 8 9h88z" fill="#c9a24b"/><path d="M12 29h54M12 71h54" stroke="#eceff0" stroke-width="6"/><path d="M96 42h16M96 58h16" stroke="#d62828" stroke-width="3"/>` + chip(116, 12, 26, 24) + box(116, 48, 36, 36, "#1c6fd6") + dot(134, 66, 9, "#8fc0ff")),
   lm35: part("Lämpöanturi LM35DZ", SENSE, 80, 76, PALE, { b: "+VS VOUT GND" }, `<path d="M20 34V24a20 16 0 0 1 40 0v10z" fill="#23272b"/>`),
   irphoto: part("Infrapunaa vastaanottava LED (musta)", SENSE, 50, 56, PALE, { b: "A K" }, dot(25, 22, 15, "#1b1f22", "#5c656b") + dot(20, 17, 4, "#8b9398")),
@@ -224,10 +226,14 @@ export const LIBRARY = {
   irremote: part("Kaukosäädin ja infrapunavastaanotin", INPUT, 220, 200, PALE, { r: "S + -" }, box(20, 4, 110, 190, BLACK, 14) + drawKeys("irremote", "#e9ecea", "#24302d") + box(138, 62, 54, 76, BLACK) + box(152, 86, 26, 28, "#4a5156") + dot(165, 100, 8, "#23272b")),
 
   tilt: part("Kallistuskytkin (lasiputki)", INPUT, 60, 80, PALE, { b: "1 2" }, `<path d="M20 80V48M40 80V48" stroke="#8b9398" stroke-width="2.5"/>` + box(18, 6, 24, 46, "#e3edf2", 11) + dot(30, 42, 8, "#8b9398")),
+  irrx: part("Infrapunavastaanotin (DAT VCC GND)", INPUT, 100, 100, BLACK, { b: "DAT VCC GND" }, box(32, 8, 36, 32, "#3a4046") + dot(50, 26, 12, "#14181b") + dot(14, 56, 6, PALE, "#8b9398") + dot(86, 56, 6, PALE, "#8b9398")),
+  irtx: part("Infrapunalähetin (DAT VCC GND)", INPUT, 100, 100, BLACK, { b: "DAT VCC GND" }, box(36, -6, 28, 24, "#e6ebee") + box(38, 4, 24, 30, "#cfd6e6", 10) + dot(14, 56, 6, PALE, "#8b9398") + dot(86, 56, 6, PALE, "#8b9398")),
   ir1838: part("Infrapunavastaanotin VS1838B", INPUT, 80, 80, PALE, { b: "OUT GND VCC" }, box(24, 6, 32, 32, BLACK) + dot(40, 24, 12, "#3a4046")),
 
   servo: part("Servo SG90", MOVE, 120, 80, BLUE, { l: "GND VCC SIG" }, `<circle cx="84" cy="40" r="18" fill="#174a85"/><rect x="50" y="35" width="60" height="10" rx="5" fill="#f4f4f4"/>`),
   dcmotor: part("Tasavirtamoottori", MOVE, 90, 70, PALE, { b: "1 2" }, metal(16, 8, 50, 36) + `<rect x="66" y="22" width="18" height="8" fill="#6e777d"/>`, { value: "6 V" }),
+  ttmotor: part("Vaihteistomoottori ja pyörä (keltainen)", MOVE, 190, 130, PALE, { b: "1 2" }, box(48, 40, 96, 30, "#ffd21f", 6) + metal(144, 43, 34, 24) + dot(58, 55, 46, "#23272b") + dot(58, 55, 32, "#ffd21f") + dot(58, 55, 8, "#f4f4f4"), { value: "3–6 V" }),
+  servotester: part("Servotesteri (3 paikkaa)", MOVE, 180, 200, BLUE, { l: "+ -", r: "S + - S + - S + -" }, dot(90, 80, 34, "#23272b") + dot(90, 80, 20, "#ffd21f") + `<path d="M90 80V50" stroke="#fff" stroke-width="4" stroke-linecap="round"/>` + box(76, 136, 28, 22, "#5fbf4a"), { joined: true }),
   l298n: part("Moottoriohjain L298N", MOVE, 220, 170, RED, { b: "12V GND 5V . ENA IN1 IN2 IN3 IN4 ENB", b0: 20, l: "OUT1 OUT2", r: "OUT3 OUT4" }, chip(76, 26, 68, 56)),
   relay: part("Relemoduuli", MOVE, 140, 80, BLUE, { l: "VCC GND IN", r: "NO COM NC" }, `<rect x="44" y="18" width="50" height="44" rx="3" fill="#174a85" stroke="#0e3058"/>`, { value: "5 V" }),
   stepper28: part("Askelmoottori 28BYJ-48 (5 V)", MOVE, 160, 130, PALE, { l: "A B C D +" }, `<path d="M52 25H70M52 45H70M52 65H70M52 85H70M52 105H70" stroke="#8b9398" stroke-width="3"/>` + dot(104, 65, 44, "#c4cacd", "#8b9398") + dot(104, 65, 9, "#c9a24b")),
