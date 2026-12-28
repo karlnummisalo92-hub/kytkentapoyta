@@ -91,6 +91,14 @@ const PARTS = {
     els: ({ n, m }) => [...["ENA", "ENB", "IN1", "IN2", "IN3", "IN4"].map(p => R(n(p), n("GND"), 1e4)), ...(m.out || []).flatMap((o, k) => o < 0 ? [] : [S(n("OUT" + (k + 1)), n("GND"), o ? m.u : 0, 1)])]
   },
 
+  l9110: {
+    think: ({ v, m }) => { const g = v("GND"), hi = p => v(p) - g > 2; m.u = Math.max(0, v("VCC") - g); if (m.u < 2.3) m.u = 0; m.out = ["A", "B"].flatMap(c => { const a = hi(c + "-IA"), b = hi(c + "-IB"); return [["M" + c + "1", +(a && !b)], ["M" + c + "2", +(b && !a)]]; }); },
+    els: ({ n, m }) => [...["A-IA", "A-IB", "B-IA", "B-IB"].map(p => R(n(p), n("GND"), 1e5)), ...(m.u ? m.out.map(([p, o]) => S(n(p), n("GND"), o ? m.u : 0, 1)) : [])]
+  },
+  tb6612: { // a low PWM or two high inputs brake the motor; two low inputs leave it free
+    think: ({ v, m }) => { const g = v("GND"), hi = p => v(p) - g > 2; m.u = v("VM") - g; m.out = m.u > 2.4 && v("VCC") - g > 2.6 && hi("STBY") ? ["A", "B"].flatMap(c => { const a = hi(c + "IN1"), b = hi(c + "IN2"), go = a !== b && hi("PWM" + c); return !a && !b ? [] : [[c + "O1", +(go && a)], [c + "O2", +(go && b)]]; }) : []; },
+    els: ({ n, m }) => [...["PWMA", "AIN1", "AIN2", "STBY", "BIN1", "BIN2", "PWMB"].map(p => R(n(p), n("GND"), 2e5)), ...(m.out || []).map(([p, o]) => S(n(p), n("GND"), o ? m.u : 0, 0.3))]
+  },
   ledwired: { els: ({ n, x }) => [D(n("+"), n("-"), ledColor(x)[2], 12, "led")] },
   streetlamp: { els: ({ n, x }) => [D(n("+"), n("-"), 2.9, /12\s*V/i.test(x.value) ? 600 : 12, "led")] },
   ledflash: { els: ({ n }) => [D(n("A"), n("K"), 2.2, 12, "led")] },
@@ -109,6 +117,9 @@ const PARTS = {
   keypad: { els: ({ n, s }) => { const at = KEYS.keypad.findIndex(k => k[0] === s.key); return at < 0 ? [] : [R(n("R" + (1 + (at >> 2))), n("C" + (1 + at % 4)), 1)]; } },
   ky022: { on: ["+", "-"], els: ({ n }) => [R(n("S"), n("+"), 1e4)] },
   pump: { els: ({ n }) => [R(n("+"), n("-"), 8, "i")] },
+  subpump: { els: ({ n }) => [R(n("5V"), n("GND"), 28, "i")] },
+  aa6: { els: ({ n, x }) => [S(n("+"), n("-"), volts(x.value, 9), 1, "supply")] },
+  makita: { els: ({ n, s }) => s.on ? [S(n("+"), n("-"), 18, 0.1, "supply")] : [] },
   mist: { els: ({ n }) => [R(n("5V"), n("GND"), 15, "i")] },
   magnet: { on: ["VCC", "GND"], think: ({ v, m }) => { m.pull = m.on && v("SIG") - v("GND") > 2; }, els: ({ n, m }) => [R(n("SIG"), n("GND"), 1e4), ...(m.pull ? [R(n("VCC"), n("GND"), 15)] : [])] },
   pwmmotor: chopper, pwmdimmer: chopper,
@@ -169,18 +180,18 @@ const PARTS = {
   ky009: lamps(RGB, 12, "-"), ky016: lamps(RGB, 150, "-"), ky011: lamps(TWO, 12, "-"), ky029: lamps(TWO, 12, "-")
 };
 PARTS.ky012 = PARTS.ky006;
-PARTS.irremote = PARTS.ky022; PARTS.ttmotor = PARTS.dcmotor; PARTS.nema17b = PARTS.nema17;
+PARTS.irremote = PARTS.ky022; PARTS.ttmotor = PARTS.dcmotor; PARTS.nema17b = PARTS.nema17; PARTS.trimmer = PARTS.pot;
 const STRIP = { ws2812: "5V", ws2812panel: "5V", ws2812disc: "5V", ws2811: "12V", ws2813: "5V", ws2815: "12V", sk6812: "5V" };
 for (const [t, p] of Object.entries(STRIP)) PARTS[t] = { strip: p, on: [p, "GND"], min: p === "12V" ? 8 : 0, els: ({ n, v, s }) => s.amps ? [R(n(p), n("GND"), Math.max(1, (p === "5V" ? 5 : 12) / s.amps))] : [] };
 export const isStrip = x => x.type in STRIP;
 
 // what the user can change while the simulation runs: [name in s, label, smallest, largest, start, unit]. When the largest is 1, it is a switch: [..., text when on, text when off]
 export const CONTROLS = {
-  pot: [["turn", "Asento", 0, 100, 50, "%"]], ldr: [["light", "Valoisuus", 0, 100, 60, "%"]], soil: [["wet", "Kosteus", 0, 100, 40, "%"]],
+  pot: [["turn", "Asento", 0, 100, 50, "%"]], trimmer: [["turn", "Asento", 0, 100, 50, "%"]], ldr: [["light", "Valoisuus", 0, 100, 60, "%"]], soil: [["wet", "Kosteus", 0, 100, 40, "%"]],
   hcsr04: [["cm", "Etäisyys", 2, 400, 50, "cm"]], dht: [["temp", "Lämpötila", -20, 60, 21, "°C"], ["hum", "Ilmankosteus", 0, 100, 45, "%"]], ds18b20: [["temp", "Lämpötila", -40, 100, 21, "°C"]],
   joystick: [["x", "Vaaka", 0, 100, 50, "%"], ["y", "Pysty", 0, 100, 50, "%"]], pir: [["move", "Liikettä", 0, 1, 0, "liikettä", "ei liikettä"]],
   slidepot: [["turn", "Asento", 0, 100, 50, "%"]], mq9: [["gas", "Kaasua", 0, 100, 5, "%"]], pwmmotor: [["turn", "Nopeus", 0, 100, 50, "%"]], pwmdimmer: [["turn", "Kirkkaus", 0, 100, 50, "%"]],
-  latch: [["on", "Painettu pohjaan", 0, 1, 0, "pohjassa", "ylhäällä"]], rocker: [["on", "Päällä", 0, 1, 0, "päällä", "pois"]], rfrelay: [["on", "Kaukosäädin", 0, 1, 0, "vetää", "lepää"]],
+  latch: [["on", "Painettu pohjaan", 0, 1, 0, "pohjassa", "ylhäällä"]], makita: [["on", "Kytkin", 0, 1, 1, "päällä", "pois"]], rocker: [["on", "Päällä", 0, 1, 0, "päällä", "pois"]], rfrelay: [["on", "Kaukosäädin", 0, 1, 0, "vetää", "lepää"]],
   track5000: [["dark", "Pinnan tummuus", 0, 100, 10, "%"]], servotester: [["turn", "Nuppi", 0, 100, 50, "%"], ["auto", "Edestakaisin", 0, 1, 0, "automaatti", "käsisäätö"]],
   tilt: [["on", "Kallistettu", 0, 1, 0, "johtaa", "ei johda"]], irphoto: [["ir", "Infrapunavaloa", 0, 100, 10, "%"]], lm35: [["temp", "Lämpötila", 0, 100, 21, "°C"]], waterlevel: [["wet", "Vettä", 0, 100, 0, "%"]], soilcmp: [["wet", "Kosteus", 0, 100, 30, "%"]],
   ky001: [["temp", "Lämpötila", -40, 100, 21, "°C"]], ky013: [["temp", "Lämpötila", -20, 100, 21, "°C"]], ky028: [["temp", "Lämpötila", -20, 100, 21, "°C"]], ky018: [["light", "Valoisuus", 0, 100, 60, "%"]],

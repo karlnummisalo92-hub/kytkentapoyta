@@ -497,6 +497,7 @@ export class Sim {
     this.states = new Map(); this.solved = new Map(); this.since = 0;
     this.findSteppers(); this.findCoils();
     this.main = this.run(compile(p.code || "", this.b, LIBS, FNS, OBJECTS, HEADERS));
+    for (const o of this.c.parts) if (o.x.type === "tb6612" && o.wired("VM") && !o.wired("STBY")) this.warn("stby" + o.x.id, `"${this.names.get(o.x.id)}": kytke STBY-pinni VCC:hen, muuten moottorit eivät pyöri.`);
     for (const o of this.c.unknown) this.warn("part" + o.x.id, `Osaa "${this.names.get(o.x.id)}" ei voi vielä simuloida.`);
     for (const o of this.c.parts) if ("IN+ OUT+".split(" ").every(q => o.x.type !== "buck24" && !/^pwm/.test(o.x.type) && o.wired(q)) && !/\d/.test(o.x.value)) this.warn("set" + o.x.id, `"${this.names.get(o.x.id)}": lähtöjännitettä ei ole kirjoitettu osan arvoon, joten simulaattori käyttää 5 V.`);
   }
@@ -853,6 +854,7 @@ export class Sim {
       else if (type === "max7219" || type === "max7219matrix") { if (o.s.chips && !o.m.on) this.warn("power" + id, `${name} ei saa virtaa. Kytke VCC ja GND.`); show[id] = { chips: o.m.on ? (o.s.chips || []).map(q => [...q]) : [] }; }
       else if (/^nema/.test(type)) show[id] = { angle: Math.round((o.s.angle || 0) * 10) / 10 };
       else if (type === "pump") show[id] = { on: Math.abs(u("+", "-")) > 5 };
+      else if (type === "subpump") show[id] = { on: u("5V", "GND") > 2.5 };
       else if (type === "mist") show[id] = { on: u("5V", "GND") > 4 };
       else if (type === "magnet") show[id] = { on: !!o.m.pull };
       else if (type === "rfrelay") show[id] = { on: !!(o.m.on && o.s.on) };

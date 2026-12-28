@@ -1,6 +1,6 @@
 // parts.js - the component library: what each part looks like and which pins it has.
 // To add a part, add one entry to LIBRARY here and its meaning to describe.js. "value" is only an example shown in the empty field.
-// bus: all pins are one point. joined: pins with the same name are one point. hidden: not in the part list, but old projects can have it.
+// values: the values that the user has, for a menu. bus: all pins are one point. joined: pins with the same name are one point. hidden: not in the part list, but old projects can have it.
 
 export const STEP = 20; // distance between two pins
 
@@ -224,6 +224,7 @@ export const LIBRARY = {
 
   button: part("Painike", INPUT, 60, 60, PALE, { b: "1 2" }, `<rect x="12" y="4" width="36" height="34" rx="3" fill="#3a4046"/><circle cx="30" cy="21" r="11" fill="#e07a2f"/>`),
   pot: part("Potentiometri", INPUT, 80, 76, PALE, { b: "1 W 2" }, `<circle cx="40" cy="28" r="22" fill="#2b6cb0"/><path d="M40 28l12-12" stroke="#fff" stroke-width="4" stroke-linecap="round"/>`, { value: "10 kΩ" }),
+  trimmer: part("Trimmeri 3362P", INPUT, 80, 80, PALE, { b: "1 W 2" }, box(14, 4, 52, 48, "#2b6cb0") + dot(40, 28, 17, "#f4f4f4") + `<path d="M40 40V16" stroke="#23272b" stroke-width="5" stroke-linecap="round"/>`, { value: "10 kΩ", values: [["Omat trimmerit", ["1 kΩ", "10 kΩ"]]] }),
   joystick: part("Joystick", INPUT, 120, 120, DARK, { b: "GND 5V VRX VRY SW" }, `<circle cx="60" cy="46" r="34" fill="#15181b"/><circle cx="60" cy="46" r="19" fill="#4a5156"/>`),
   encoder: part("Pulssianturi KY-040", INPUT, 120, 100, DARK, { b: "CLK DT SW + GND" }, `<circle cx="60" cy="36" r="24" fill="#b9c0c4"/><circle cx="60" cy="36" r="9" fill="#6e777d"/>`),
 
@@ -246,6 +247,8 @@ export const LIBRARY = {
   ttmotor: part("Vaihteistomoottori ja pyörä (keltainen)", MOVE, 190, 130, PALE, { b: "1 2" }, box(48, 40, 96, 30, "#ffd21f", 6) + metal(144, 43, 34, 24) + dot(58, 55, 46, "#23272b") + dot(58, 55, 32, "#ffd21f") + dot(58, 55, 8, "#f4f4f4"), { value: "3–6 V" }),
   servotester: part("Servotesteri (3 paikkaa)", MOVE, 180, 200, BLUE, { l: "+ -", r: "S + - S + - S + -" }, dot(90, 80, 34, "#23272b") + dot(90, 80, 20, "#ffd21f") + `<path d="M90 80V50" stroke="#fff" stroke-width="4" stroke-linecap="round"/>` + box(76, 136, 28, 22, "#5fbf4a"), { joined: true }),
   l298n: part("Moottoriohjain L298N", MOVE, 220, 170, RED, { b: "12V GND 5V . ENA IN1 IN2 IN3 IN4 ENB", b0: 20, l: "OUT1 OUT2", r: "OUT3 OUT4" }, chip(76, 26, 68, 56)),
+  l9110: part("Moottoriohjain L9110S", MOVE, 220, 150, BLUE, { b: "B-IA B-IB GND VCC A-IA A-IB", l: "MB1 MB2", r: "MA1 MA2" }, box(48, 14, 34, 40, "#2f9e58") + box(138, 14, 34, 40, "#2f9e58") + chip(62, 72, 34, 22) + chip(124, 72, 34, 22)),
+  tb6612: part("Moottoriohjain TB6612FNG", MOVE, 200, 200, BLUE, { l: "PWMA AIN2 AIN1 STBY BIN1 BIN2 PWMB GND", r: "VM VCC GND AO1 AO2 BO2 BO1 GND" }, chip(78, 72, 44, 56), { joined: true }),
   relay: part("Relemoduuli", MOVE, 140, 80, BLUE, { l: "VCC GND IN", r: "NO COM NC" }, `<rect x="44" y="18" width="50" height="44" rx="3" fill="#174a85" stroke="#0e3058"/>`, { value: "5 V" }),
   stepper28: part("Askelmoottori 28BYJ-48 (5 V)", MOVE, 160, 130, PALE, { l: "A B C D +" }, `<path d="M52 25H70M52 45H70M52 65H70M52 85H70M52 105H70" stroke="#8b9398" stroke-width="3"/>` + dot(104, 65, 44, "#c4cacd", "#8b9398") + dot(104, 65, 9, "#c9a24b")),
   uln2003: part("Askelmoottoriajuri ULN2003", MOVE, 200, 160, GREEN, { l: "IN1 IN2 IN3 IN4 . - +", r: "A B C D +", r0: 30 }, chip(64, 84, 72, 30) + ["A", "B", "C", "D"].map((c, i) => dot(76 + i * 16, 44, 6, "#e8c9c9", "#8b9398")).join(""), { joined: true }),
@@ -258,6 +261,7 @@ export const LIBRARY = {
   pump: part("Kalvopumppu", MOVE, 90, 130, BLACK, { b: "+ -" }, box(24, 52, 42, 52, "#c8332b") + box(28, 8, 34, 40, "#3a4046", 6) + box(6, 16, 18, 12, "#1c6fd6") + box(66, 16, 18, 12, "#1c6fd6"), { value: "12 V" }),
   pwmmotor: part("Moottorin nopeussäädin PWM 10 A", MOVE, 160, 90, BLACK, { l: "IN+ IN-", r: "OUT+ OUT-" }, knob(80, 45, 26), { value: "5–12 V" }),
   magnet: part("Sähkömagneetti (moduuli)", MOVE, 160, 100, BLUE, { r: "SIG VCC GND" }, dot(56, 50, 40, BLACK, "#c4cacd") + dot(56, 50, 17, "#6e777d")),
+  subpump: part("Uppopumppu 3–5 V (USB)", MOVE, 130, 120, PALE, { b: "5V GND" }, box(38, 22, 54, 66, "#23272b", 12) + box(92, 34, 28, 14, "#23272b") + dot(65, 55, 18, "#3a4046")),
   mist: part("Ultraäänisumutin (USB)", MOVE, 170, 90, GREEN, { l: "5V GND" }, metal(36, 30, 20, 30) + chip(66, 34, 16, 22) + dot(130, 45, 30, "#dfe4e6") + dot(130, 45, 18, "#4a5156")),
   buzzer: part("Summeri", MOVE, 60, 66, PALE, { b: "+ -" }, `<circle cx="30" cy="26" r="20" fill="#23272b"/><circle cx="30" cy="26" r="4" fill="#6e777d"/>`, { value: "aktiivinen" }),
 
@@ -287,11 +291,13 @@ export const LIBRARY = {
   voltmeter: part("Jännitemittari 2,8–30 V", POWER, 120, 70, "#e9ecea", { b: "+ -" }, screen(20, 8, 80, 34) + `<text x="60" y="25" text-anchor="middle" dominant-baseline="central" style="fill:#6b5a12;font-size:22px">8.88</text>`),
   vameter: part("Jännite- ja virtamittari 100 V, 10 A", POWER, 250, 100, BLACK, { l: "ohut-pun ohut-mus ohut-kel", r: "paksu-pun paksu-mus" }, screen(72, 12, 104, 76, "#0a0c0e") + `<text x="124" y="34" text-anchor="middle" dominant-baseline="central" style="fill:#1b3566;font-size:26px">88.8</text><text x="124" y="66" text-anchor="middle" dominant-baseline="central" style="fill:#1a4d2a;font-size:26px">8.88</text>`),
 
-  resistor: part("Vastus", BASIC, 80, 34, PALE, { l: "1", r: "2" }, `<path d="M0 17h80" stroke="#8b9398" stroke-width="3"/><rect x="18" y="8" width="44" height="18" rx="7" fill="#e3c08d"/><path d="M28 8v18M37 8v18M46 8v18" stroke="#9c3b1b" stroke-width="4"/>`, { value: "220 Ω", bare: true }),
+  resistor: part("Vastus", BASIC, 80, 34, PALE, { l: "1", r: "2" }, `<path d="M0 17h80" stroke="#8b9398" stroke-width="3"/><rect x="18" y="8" width="44" height="18" rx="7" fill="#e3c08d"/><path d="M28 8v18M37 8v18M46 8v18" stroke="#9c3b1b" stroke-width="4"/>`, { value: "220 Ω", values: RESISTORS, bare: true }),
   capacitor: part("Kondensaattori", BASIC, 60, 66, PALE, { b: "+ -" }, `<rect x="14" y="4" width="32" height="38" rx="4" fill="#26466d"/><path d="M39 4v38" stroke="#d9dedb" stroke-width="5"/>`, { value: "100 µF" }),
   diode: part("Diodi", BASIC, 80, 34, PALE, { l: "A", r: "K" }, `<path d="M0 17h80" stroke="#8b9398" stroke-width="3"/><rect x="20" y="8" width="40" height="18" rx="2" fill="#23272b"/><path d="M52 8v18" stroke="#d9dedb" stroke-width="5"/>`, { value: "1N4007", bare: true }),
   transistor: part("Transistori / MOSFET", BASIC, 70, 76, PALE, { b: "B/G C/D E/S" }, `<path d="M15 34V24a20 16 0 0 1 40 0v10z" fill="#23272b"/>`, { value: "2N2222" }),
   battery: part("Virtalähde / akku", POWER, 110, 70, DARK, { r: "+ -" }, `<rect x="12" y="16" width="70" height="38" rx="5" fill="#e07a2f"/><path d="M28 35h12M34 29v12M58 35h12" stroke="#fff" stroke-width="3"/>`, { value: "9 V" }),
+  aa6: part("Paristokotelo 6 x AA", POWER, 180, 120, DARK, { r: "+ -" }, [0, 1, 2, 3, 4, 5].map(i => box(14, 9 + i * 17, 112, 14, "#23272b") + box(18, 11 + i * 17, 84, 10, "#c9a24b") + box(102, 11 + i * 17, 18, 10, "#c4cacd")).join(""), { value: "9 V" }),
+  makita: part("Makita-akun sovitin 18 V (kytkin ja sulake)", POWER, 200, 120, BLACK, { r: "+ -" }, box(14, 14, 130, 92, "#23272b", 12) + box(28, 28, 62, 64, "#3a4046", 6) + box(104, 30, 26, 40, "#c8332b") + box(104, 80, 26, 12, "#ffd21f")),
   rail: part("Jakokisko", BASIC, 180, 40, PALE, { t: "1 2 3 4 5 6 7 8" }, `<path d="M14 26h152" stroke="#c9a24b" stroke-width="6" stroke-linecap="round"/>`, { bus: true }),
   bread830: breadboard(63, 830),
   bread400: breadboard(30, 400),

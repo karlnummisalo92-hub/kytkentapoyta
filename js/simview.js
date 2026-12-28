@@ -229,7 +229,7 @@ const lines = (type, color) => [DIGITS[type].map(d => digit(...d).map(p => `<pat
 const mixed = on => [0, 1, 2].map(i => Math.round(on.reduce((s, [c, k]) => s + c[i] * k, 0) / Math.max(1, on.reduce((s, q) => s + q[1], 0))));
 const SEG_COLORS = [[/vihre|green/i, "#2fd65a"], [/sini|blue/i, "#3d7bff"], [/valko|white/i, "#ffffff"], [/kelta|yellow/i, "#ffd21f"]];
 const LAMPS = { rgb5050: [55, 38, 14], ky009: [42, 50, 12], ky016: [42, 50, 19], ky011: [28, 40, 18], ky029: [28, 40, 12], ky034: [40, 40, 18], ky005: [29, 40, 11, "#b04dff"], ky008: [8, 40, 7, "#ff2a1f"], ky027: [54, 62, 15, "#ff3b30"], irtx: [50, 18, 12, "#b04dff"] };
-const KNOB = { pot: "40 28", pwmmotor: "80 45", servotester: "90 80" }; // the centre of each knob
+const KNOB = { pot: "40 28", trimmer: "40 28", pwmmotor: "80 45", servotester: "90 80" }; // the centre of each knob
 
 // what is drawn over a part, and the function that changes it: [svg, (group, value) => {}]
 function face(x) {
@@ -279,6 +279,7 @@ function face(x) {
   if (x.type === "vameter") return [`<rect x="72" y="12" width="104" height="76" rx="3" fill="#0a0c0e"/>` + [["#4d8dff", 34], ["#3ddc68", 66]].map(([c, y]) => `<text x="124" y="${y}" text-anchor="middle" dominant-baseline="central" style="fill:${c};font-size:26px"></text>`).join(""), (g, v) => { const t = g.querySelectorAll("text"); t[0].textContent = v.text; t[1].textContent = v.amps; }];
   if (/^nema/.test(x.type)) return [`<circle cx="60" cy="50" r="22" fill="#4a5156"/><g><path d="M60 50V31" stroke="#ffd21f" stroke-width="5" stroke-linecap="round"/><circle cx="60" cy="50" r="8" fill="#dfe4e6"/></g>`, (g, v) => set(g.lastElementChild, { transform: `rotate(${v.angle} 60 50)` })];
   if (x.type === "pump") return [`<path class="spin" d="M45 60v28M31 74h28" stroke="#f4f4f4" stroke-width="4"/>`, (g, v) => { g.firstElementChild.style.animationName = v.on ? "spin" : "none"; }];
+  if (x.type === "subpump") return [`<path class="spin" d="M65 42v26M52 55h26" stroke="#f4f4f4" stroke-width="4"/>`, (g, v) => { g.firstElementChild.style.animationName = v.on ? "spin" : "none"; }];
   if (x.type === "mist") return [`<path d="M118 32q-10-10 0-20t0-20M130 28q-10-10 0-20t0-20M142 32q-10-10 0-20t0-20" fill="none" stroke="var(--accent)" stroke-width="4" stroke-linecap="round"/>`, (g, v) => set(g, { opacity: v.on ? 1 : 0 })];
   if (x.type === "magnet") return [`<circle cx="56" cy="50" r="40" fill="none" stroke="var(--accent)" stroke-width="5"/>`, (g, v) => set(g, { opacity: v.on ? 1 : 0 })];
   if (x.type === "rfrelay") return [`<circle cx="40" cy="98" r="8"/>`, (g, v) => set(g.firstElementChild, { fill: v.on ? "#ff3b30" : DARK })];
@@ -296,6 +297,7 @@ function face(x) {
   if (x.type === "lcd1602") return [`<rect x="56" y="60" width="268" height="70" rx="3" stroke="#142c6b"/>` + [84, 112].map(y => `<text class="lcd" x="64" y="${y}" textLength="252" lengthAdjust="spacingAndGlyphs" style="fill:#fff"></text>`).join(""), (g, v) => { set(g.firstElementChild, { fill: v.light ? "#2456d6" : "#16306e" }); g.querySelectorAll("text").forEach((e, i) => { const s = v.on ? (v.lines[i] || "").padEnd(16).slice(0, 16) : ""; if (e.textContent !== s) e.textContent = s; }); }];
   if (x.type === "lcd") return [`<rect x="56" y="26" width="168" height="58" rx="3" stroke="#1d5232"/>` + [48, 70].map(y => `<text class="lcd" x="62" y="${y}" textLength="156" lengthAdjust="spacingAndGlyphs"></text>`).join(""), (g, v) => { const t = g.querySelectorAll("text"); set(g.firstElementChild, { fill: !v.on ? "#5b6b40" : v.light ? "#c6ee5a" : "#8fa651" }); t.forEach((e, i) => { const s = v.on ? (v.lines[i] || "").padEnd(16).slice(0, 16) : ""; if (e.textContent !== s) e.textContent = s; }); }];
   if (x.type === "buzzer") return [`<path d="M53 12a20 20 0 0 1 0 28M60 5a30 30 0 0 1 0 42M7 12a20 20 0 0 0 0 28M0 5a30 30 0 0 0 0 42" fill="none" stroke="var(--accent)" stroke-width="4" stroke-linecap="round"/>`, (g, v) => set(g, { opacity: v.hz ? 1 : 0 })];
+  if (x.type === "trimmer") return [`<circle cx="40" cy="28" r="17" fill="#f4f4f4"/><path d="M40 40V16" stroke="#23272b" stroke-width="5" stroke-linecap="round"/><path d="M40 28V13" stroke="#c8332b" stroke-width="5" stroke-linecap="round"/>`, null];
   if (x.type === "pot") return [`<circle cx="40" cy="28" r="22" fill="#2b6cb0"/><path d="M40 28V11" stroke="#fff" stroke-width="4" stroke-linecap="round"/>`, null];
   return CONTROLS[x.type] ? ["", null] : null;
 }

@@ -112,6 +112,7 @@ const INFO = {
   mpu6050: { en: "MPU-6050 accelerometer and gyroscope module, I2C", pins: { AD0: "I2C address select", INT: "interrupt output", XDA: "auxiliary I2C data", XCL: "auxiliary I2C clock" } },
   button: { en: "momentary push button", pins: { 1: "contact 1", 2: "contact 2; joined to contact 1 only while the button is pressed" } },
   pot: { en: "potentiometer", pins: { 1: "end terminal 1", W: "wiper (middle terminal)", 2: "end terminal 2" } },
+  trimmer: { en: "3362P trimmer potentiometer, turned with a small screwdriver", pins: { 1: "end terminal 1", W: "wiper (middle terminal)", 2: "end terminal 2" } },
   slidepot: { en: "slide potentiometer module", pins: { SIG: "analog output, 0 V to the supply voltage" } },
   latch: { en: "latching push button 8.5 x 8.5 mm with two separate changeover switches; stays down until it is pressed again", pins: { COM: "common contact of the switch on the same side", NC: "joined to COM when the button is up", NO: "joined to COM when the button is down" } },
   rocker: { en: "rocker switch module", pins: { SIG: "digital output: high when the switch is ON, low when it is OFF" } },
@@ -125,6 +126,8 @@ const INFO = {
   servo: { en: "SG90 hobby servo", pins: { SIG: "PWM control input of the servo" } },
   dcmotor: { en: "DC motor", pins: { 1: "motor terminal 1", 2: "motor terminal 2" } },
   l298n: { en: "L298N dual H-bridge motor driver module", pins: { "12V": "motor supply input", "5V": "5 V logic supply; input or output depending on the module's jumper", ENA: "enable or PWM input for OUT1 and OUT2", ENB: "enable or PWM input for OUT3 and OUT4", IN1: "control input for OUT1", IN2: "control input for OUT2", IN3: "control input for OUT3", IN4: "control input for OUT4", OUT1: "motor A output", OUT2: "motor A output", OUT3: "motor B output", OUT4: "motor B output" } },
+  l9110: { en: "L9110S dual motor driver module, 2.5 to 12 V, at most 0.8 A for each motor. The two inputs of a motor decide its direction: one high, the other low; equal inputs stop it. Put PWM on the high input for speed", pins: { VCC: "supply of the module and the motors, 2.5 to 12 V", "A-IA": "input A of motor A", "A-IB": "input B of motor A", "B-IA": "input A of motor B", "B-IB": "input B of motor B", MA1: "motor A screw terminal 1", MA2: "motor A screw terminal 2", MB1: "motor B screw terminal 1", MB2: "motor B screw terminal 2" } },
+  tb6612: { en: "TB6612FNG dual motor driver module, motor supply up to 13.5 V, 1.2 A continuous for each motor", pins: { VM: "motor supply", VCC: "logic supply 2.7 to 5.5 V, the same as the board's logic", STBY: "standby; must be high for the motors to run: join it to VCC or to a board pin", PWMA: "PWM speed input of motor A; must be high or PWM", AIN1: "direction input 1 of motor A", AIN2: "direction input 2 of motor A", PWMB: "PWM speed input of motor B; must be high or PWM", BIN1: "direction input 1 of motor B", BIN2: "direction input 2 of motor B", AO1: "motor A output 1", AO2: "motor A output 2", BO1: "motor B output 1", BO2: "motor B output 2" } },
   relay: { en: "single-channel relay module", pins: { IN: "control input of the relay module", COM: "switch common contact", NO: "switch contact, normally open", NC: "switch contact, normally closed" } },
   nema17: { en: "NEMA 17 bipolar stepper motor 17HS4023, 1.8 degrees per step (200 steps per turn)", pins: NEMA },
   nema17b: { en: "NEMA 17 bipolar stepper motor 17HD3003-22B, 1.8 degrees per step (200 steps per turn), 1.2 A", pins: NEMA },
@@ -135,6 +138,7 @@ const INFO = {
   pump: { en: "small diaphragm water pump with a DC motor", ask: "supply voltage", pins: { "+": "motor +", "-": "motor -" } },
   pwmmotor: { en: "PWM speed controller for a DC motor, set by hand with a knob, 10 A; the code cannot control it", ask: "supply voltage", pins: PWMOUT },
   magnet: { en: "electromagnet module, about 5 V", pins: { SIG: "control input, high = magnet on" } },
+  subpump: { en: "small submersible water pump with a USB plug, 3 to 5 V, about 130 to 220 mA. To control it from code, switch its supply with a MOSFET or a relay, never directly from a board pin; do not run it dry", pins: { "5V": "3 to 5 V supply from the USB plug", GND: "ground of the USB plug" } },
   mist: { en: "ultrasonic mist maker with a USB driver board, 5 V; an own button on the board turns it on and off. To control it from code, switch its 5 V supply with a MOSFET", pins: { "5V": "5 V supply from the USB connector", GND: "ground of the USB connector" } },
   ds3231: { en: "DS3231 real time clock module with a battery and an AT24C32 memory, I2C", pins: { SQW: "square wave or alarm output, optional", "32K": "32.768 kHz output, optional" } },
   nrf24: { en: "nRF24L01+ 2.4 GHz radio module; put a 10 uF capacitor between VCC and GND", pins: NRF },
@@ -221,7 +225,9 @@ const INFO = {
   capacitor: { en: "capacitor", ask: "capacitance", pins: { "+": "positive terminal", "-": "negative terminal" } },
   diode: { en: "diode", pins: { A: "anode", K: "cathode (the striped end)" } },
   transistor: { en: "transistor, bipolar or MOSFET depending on its model", ask: "model", pins: { "B/G": "base (bipolar) or gate (MOSFET)", "C/D": "collector (bipolar) or drain (MOSFET)", "E/S": "emitter (bipolar) or source (MOSFET)" } },
-  battery: { en: "external power supply or battery", ask: "voltage", pins: { "+": "positive output", "-": "negative output, 0 V" } }
+  battery: { en: "external power supply or battery", ask: "voltage", pins: { "+": "positive output", "-": "negative output, 0 V" } },
+  aa6: { en: "holder for six AA batteries in series with a DC plug: 9 V with alkaline batteries, about 7.2 V with rechargeable ones", pins: { "+": "positive output, the middle of the plug; check it with a meter", "-": "negative output, 0 V" } },
+  makita: { en: "adapter for an 18 V Makita tool battery with a switch and a fuse: about 15 to 20 V and a high current. It is too much for most parts: use a step-down converter. Many adapters have no low-voltage cut-off, so do not empty the battery", pins: { "+": "positive output", "-": "negative output, 0 V" } }
 };
 
 // the same boards on an adapter with screw terminals
