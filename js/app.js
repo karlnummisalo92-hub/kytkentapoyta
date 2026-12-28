@@ -79,9 +79,9 @@ const pinName = (p, e) => { const x = p.parts.find(q => q.id === e.p); return x 
 
 const OTHER = "…", valueField = x => `<input data-f="value" value="${esc(x.value)}" maxlength="80" placeholder="esim. ${esc(defOf(x).value || "piirin merkinnät")}">`;
 // the values that the user has; another value stays as the first choice
-function valueMenu(value, groups) {
-  const now = ohms(value, 0), all = groups.flatMap(g => g[1]), kit = value && (all.find(v => v === value) || !/W/i.test(value) && all.find(v => ohms(v, 0) === now));
-  return `<select data-f="value">${kit ? "" : `<option value="${esc(value)}" selected>${esc(value || "Valitse arvo")}</option>`}${groups.map(([name, list]) => `<optgroup label="${name}">${list.map(v => `<option${v === kit ? " selected" : ""}>${v}</option>`).join("")}</optgroup>`).join("")}<option value="${OTHER}">Muu arvo…</option></select>`;
+function valueMenu(value, { values: groups, asks = "arvo" }) {
+  const now = ohms(value, 0), all = groups.flatMap(g => g[1]), kit = value && (all.find(v => v === value) || (/Ω/.test(all[0]) ? !/W/i.test(value) && all.find(v => ohms(v, 0) === now) : all.find(v => v.toLowerCase() === value.trim().toLowerCase())));
+  return `${asks[0].toUpperCase() + asks.slice(1)}<select data-f="value">${kit ? "" : `<option value="${esc(value)}" selected>${esc(value || "Valitse " + asks)}</option>`}${groups.map(([name, list]) => `<optgroup label="${name}">${list.map(v => `<option${v === kit ? " selected" : ""}>${v}</option>`).join("")}</optgroup>`).join("")}<option value="${OTHER}">Muu ${asks}…</option></select>`;
 }
 function drawSelection() {
   const p = current(), box = $("selected");
@@ -92,7 +92,7 @@ function drawSelection() {
     $("selname").textContent = x.label;
     box.innerHTML = `<h2>Valittu osa</h2><p class="muted">${esc(x.type === "custom" ? "Oma komponentti" : defOf(x).name)}</p>
       <label>Nimi<input data-f="label" value="${esc(x.label)}" maxlength="60"></label>
-      <label>${defOf(x).values ? "Arvo" + valueMenu(x.value, defOf(x).values) : "Arvo tai malli" + valueField(x)}</label>
+      <label>${defOf(x).values ? valueMenu(x.value, defOf(x)) : "Arvo tai malli" + valueField(x)}</label>
       <label>Mitä tämä osa tekee<textarea data-f="note" rows="3" maxlength="1000" placeholder="esim. syttyy, kun ovi on auki">${esc(x.note)}</textarea></label>`;
     const edit = i => i.addEventListener("input", () => {
       if (i.value === OTHER) { // the value is not in the menu: write it

@@ -1,6 +1,6 @@
 // parts.js - the component library: what each part looks like and which pins it has.
 // To add a part, add one entry to LIBRARY here and its meaning to describe.js. "value" is only an example shown in the empty field.
-// values: the values that the user has, for a menu. bus: all pins are one point. joined: pins with the same name are one point. hidden: not in the part list, but old projects can have it.
+// values: the values that the user has, for a menu; asks: what the menu asks for, "arvo" if it is not given. bus: all pins are one point. joined: pins with the same name are one point. hidden: not in the part list, but old projects can have it.
 
 export const STEP = 20; // distance between two pins
 
@@ -111,6 +111,9 @@ export const RESISTORS = [
   ["1–10 MΩ", "MΩ", "1 1,5 2 3,3 4,7 5,6 10"],
   ["Tehoa kestävät, 1 W", "kΩ 1 W", "1 1,5 2 2,7 5,1 7,5"]
 ].map(([name, unit, list]) => [name, list.split(" ").map(v => `${v} ${unit}`)]);
+
+// the transistors that the user has
+export const TRANSISTORS = [["Omat transistorit", ["IRLZ44N"]]];
 
 export const LIBRARY = {
   uno: part("Arduino Uno", BOARD, 420, 240, TEAL, {
@@ -294,7 +297,7 @@ export const LIBRARY = {
   resistor: part("Vastus", BASIC, 80, 34, PALE, { l: "1", r: "2" }, `<path d="M0 17h80" stroke="#8b9398" stroke-width="3"/><rect x="18" y="8" width="44" height="18" rx="7" fill="#e3c08d"/><path d="M28 8v18M37 8v18M46 8v18" stroke="#9c3b1b" stroke-width="4"/>`, { value: "220 Ω", values: RESISTORS, bare: true }),
   capacitor: part("Kondensaattori", BASIC, 60, 66, PALE, { b: "+ -" }, `<rect x="14" y="4" width="32" height="38" rx="4" fill="#26466d"/><path d="M39 4v38" stroke="#d9dedb" stroke-width="5"/>`, { value: "100 µF" }),
   diode: part("Diodi", BASIC, 80, 34, PALE, { l: "A", r: "K" }, `<path d="M0 17h80" stroke="#8b9398" stroke-width="3"/><rect x="20" y="8" width="40" height="18" rx="2" fill="#23272b"/><path d="M52 8v18" stroke="#d9dedb" stroke-width="5"/>`, { value: "1N4007", bare: true }),
-  transistor: part("Transistori / MOSFET", BASIC, 70, 76, PALE, { b: "B/G C/D E/S" }, `<path d="M15 34V24a20 16 0 0 1 40 0v10z" fill="#23272b"/>`, { value: "2N2222" }),
+  transistor: part("Transistori / MOSFET", BASIC, 70, 76, PALE, { b: "B/G C/D E/S" }, `<path d="M15 34V24a20 16 0 0 1 40 0v10z" fill="#23272b"/>`, { value: "2N2222", values: TRANSISTORS, asks: "malli" }),
   battery: part("Virtalähde / akku", POWER, 110, 70, DARK, { r: "+ -" }, `<rect x="12" y="16" width="70" height="38" rx="5" fill="#e07a2f"/><path d="M28 35h12M34 29v12M58 35h12" stroke="#fff" stroke-width="3"/>`, { value: "9 V" }),
   aa6: part("Paristokotelo 6 x AA", POWER, 180, 120, DARK, { r: "+ -" }, [0, 1, 2, 3, 4, 5].map(i => box(14, 9 + i * 17, 112, 14, "#23272b") + box(18, 11 + i * 17, 84, 10, "#c9a24b") + box(102, 11 + i * 17, 18, 10, "#c4cacd")).join(""), { value: "9 V" }),
   makita: part("Makita-akun sovitin 18 V (kytkin ja sulake)", POWER, 200, 120, BLACK, { r: "+ -" }, box(14, 14, 130, 92, "#23272b", 12) + box(28, 28, 62, 64, "#3a4046", 6) + box(104, 30, 26, 40, "#c8332b") + box(104, 80, 26, 12, "#ffd21f")),
