@@ -49,7 +49,7 @@ export function describe(p) {
 
   const missing = [], boards = parts.filter(x => x.board);
   if (!flat(p.goal)) missing.push("The goal is empty: what the device must do is not known.");
-  if (!boards.length) missing.push("There is no microcontroller board in the plan.");
+  if (!boards.length) missing.push("There is no microcontroller board in the plan. If the circuit does what the goal says without one, this is not a gap: no code is needed.");
   if (boards.length > 1) missing.push(`There are ${boards.length} microcontroller boards. The plan does not say which code runs on which board, unless the goal or a task says so.`);
   for (const x of parts) {
     if (!x.grid && !x.pins.some(q => q.connected_to.length)) missing.push(`"${x.name}" has no connections.`);
@@ -159,7 +159,7 @@ If \`plan.md\` and \`plan.json\` differ, follow \`plan.md\`. If the user has not
    - a motor, servo, relay or LED strip that draws more current than its supply pin can give
    - a pin that cannot do its job, for example analog reading, PWM, I2C or interrupts
 3. If something is missing, contradictory or unsafe, stop and tell the user before you write code. Name the part and the pin, say what is wrong, and say what to change in the app or what to answer. The section "Missing information" in \`plan.md\` lists the gaps that the app found.
-4. When the plan is clear, write the code to the path given in \`plan.md\`.
+4. When the plan is clear, write the code to the path given in \`plan.md\`. A circuit that works without a board needs no code: check it, tell the user that it works alone, and skip the next steps.
 5. Compile it with \`arduino-cli\`, if that is installed, using the board identifier (FQBN) from \`plan.md\`. Fix the errors. If you could not compile it, say so.
 6. Ask for permission before you upload code to a board.
 7. Offer to send the code to the app as well (see \`DESIGN.md\`, "code"). The user can then simulate it on the screen before building anything.

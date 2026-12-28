@@ -18,10 +18,11 @@ const wiring = p => JSON.stringify([p.parts, p.wires, p.code]);
 export function startSim() {
   const p = current(), sim = new Sim(p, print);
   if (run) finish();
-  const lines = p.code.trimEnd().split("\n");
+  const lines = (p.code || "").trimEnd().split("\n");
   run = { p, sim, lines, wiring: wiring(p), playing: true, dead: false, clock: 0, last: performance.now(), speed: Number($("simSpeed").value), view: 0, segs: [], looks: [], text: "", hues: new Map(), draw: new Map(), warned: -1, mark: "", grips: new Map() };
   document.body.classList.add("simulating");
   $("simCode").innerHTML = lines.map(l => `<span>${esc(l) || " "}</span>`).join("");
+  $("simCode").hidden = $("simEdit").parentNode.hidden = !sim.c.board; // a circuit without a board has no code
   $("simOut").textContent = ""; $("simSerial").hidden = $("simSend").hidden = true;
   drawControls();
   setPlay(touchPart, sim.c.parts.some(o => ["button", "ky004"].includes(o.x.type) || KEYS[o.x.type]?.[0].length > 1) ? "Paina painiketta napauttamalla sitä." : "");
@@ -81,7 +82,7 @@ function look(t) {
 
 // ---- timeline ----
 const seconds = t => t.toLocaleString("fi-FI", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-const place = s => s.lo === s.hi ? run.lines[s.lo - 1]?.trim().replace(/\s*\/\/.*$/, "") || "" : `Rivit ${s.lo}–${s.hi}`;
+const place = s => !run.sim.c.board ? "Kytkentä ilman Arduinoa" : s.lo === s.hi ? run.lines[s.lo - 1]?.trim().replace(/\s*\/\/.*$/, "") || "" : `Rivit ${s.lo}–${s.hi}`;
 
 function drawTime() {
   const slide = $("simSlide"), end = run.sim.t / 1e6, from = Math.max(0, end - SPAN), seg = at(run.segs, run.view);
@@ -90,7 +91,7 @@ function drawTime() {
   $("simPlay").querySelector("path").setAttribute("d", run.playing ? "M8 5v14M16 5v14" : "M7 4.5v15l12-7.5z");
   $("simTime").textContent = seconds(run.view) + " s";
   if (seg) {
-    const text = seg.lo === seg.hi ? `Rivi ${seg.lo}: ${place(seg)}` : place(seg);
+    const text = seg.lo === seg.hi && seg.lo ? `Rivi ${seg.lo}: ${place(seg)}` : place(seg);
     if ($("simLine").textContent !== text) $("simLine").textContent = text;
     slide.setAttribute("aria-valuetext", `${seconds(run.view)} s, ${text}`);
     drawCode(seg);
@@ -124,7 +125,7 @@ function drawTrack(from, end) {
     g.fillRect(a, 0, Math.max(1, b - a - (b - a > 4 ? 1 : 0)), bar);
     if (b - a < 24) return;
     g.save(); g.beginPath(); g.rect(a, 0, b - a - 4, bar); g.clip();
-    g.fillStyle = ink; g.fillText(s.lo === s.hi ? `${s.lo}  ${place(s)}` : place(s), a + 6, bar / 2 + 1);
+    g.fillStyle = ink; g.fillText(s.lo === s.hi && s.lo ? `${s.lo}  ${place(s)}` : place(s), a + 6, bar / 2 + 1);
     g.restore();
   });
   g.fillStyle = css.getPropertyValue("--soft"); g.strokeStyle = css.getPropertyValue("--line"); g.textAlign = "center";
@@ -263,6 +264,7 @@ function face(x) {
   if (x.type === "ledflash") return [lamp(id, 25, 22, 15), (g, v) => light(g, v.phase ? "#2b7fff" : "#ff3b30", v.glow)];
   if (x.type === "rgbslow") return [lamp(id, 40, 20, 15), (g, v) => light(g, `hsl(${v.phase * 15} 95% 58%)`, v.glow)];
   if (x.type === "filament") return [lamp(id, 70, 17, 8) + `<rect data-n x="24" y="10" width="92" height="14" rx="7"/>`, (g, v) => { light(g, "#ffb84d", v.glow); set(g.lastElementChild, { fill: v.glow ? "#fff0c9" : "#f0b33c", opacity: v.glow || 1 }); }];
+  if (x.type === "strip12") return [[44, 72, 100, 128].map(cx => `<rect data-n x="${cx}" y="25" width="20" height="20" rx="2"/>`).join(""), (g, v) => all(g, [0, 1, 2, 3].map(() => v.glow ? `rgb(${mixed([[[255, 206, 110], v.glow], [[60, 60, 60], 1 - v.glow]]).join(" ")})` : DARK))];
   if (x.type === "cctstrip") return [[44, 72, 100, 128].map(cx => `<rect data-n x="${cx}" y="30" width="20" height="20" rx="2"/>`).join(""), (g, v) => all(g, [0, 1, 0, 1].map(k => v.on[k] ? `rgb(${mixed([[k ? [214, 232, 255] : [255, 196, 92], v.on[k]], [[60, 60, 60], 1 - v.on[k]]]).join(" ")})` : DARK))];
   if (x.type === "trafficlight" || x.type === "railsignal") {
     const [cx, ys, r, colors] = x.type === "railsignal" ? [45, [20, 48], 9, ["#2fd65a", "#ff3b30"]] : [50, [22, 50, 78], 10, ["#ff3b30", "#ffd21f", "#2fd65a"]];

@@ -90,6 +90,7 @@ function join(p, net, oldWires, colorOf) {
 // ---- placing ----
 // The board is in the middle. Every other part goes to the side of the board where its signal pin is, in the order of the pins,
 // and a part that is joined through another part (an LED behind its resistor) goes one row further out.
+// Without a board, the parts go around an empty middle so that their pins point to it.
 const ROW = 70, GAP = 45, WIDEST = 1100;
 const snap = v => Math.round(v / 10) * 10;
 
@@ -97,9 +98,10 @@ function place(p) {
   const todo = p.parts.filter(x => x.x === null);
   if (!todo.length) return;
   const byId = new Map(p.parts.map(x => [x.id, x])), used = x => p.wires.filter(w => w.a.p === x.id || w.b.p === x.id).length;
-  const boards = p.parts.filter(x => infoOf(x).fqbn), hub = (boards.length ? boards : p.parts).reduce((a, b) => used(b) > used(a) ? b : a);
+  const boards = p.parts.filter(x => infoOf(x).fqbn), around = !boards.length && todo.length === p.parts.length && todo.length > 1;
+  const hub = around ? { id: "", x: 0, y: 0 } : (boards.length ? boards : p.parts).reduce((a, b) => used(b) > used(a) ? b : a);
   if (hub.x === null) hub.x = hub.y = 0;
-  const H = defOf(hub), signal = e => pinKind(pinOf(byId.get(e.p), e.pin).label) === "signal";
+  const H = around ? { w: 160, h: 140 } : defOf(hub), signal = e => pinKind(pinOf(byId.get(e.p), e.pin).label) === "signal";
   const at = new Map([[hub.id, null]]); // id -> { side, along, level }
 
   const walk = onlySignals => {
@@ -122,6 +124,11 @@ function place(p) {
       }
     }
   };
+  if (around) for (const x of p.parts) {
+    const used = new Set(p.wires.flatMap(w => [w.a, w.b]).filter(e => e.p === x.id).map(e => pinOf(x, e.pin).side)), sides = used.size ? used : new Set(defOf(x).pins.map(q => q.side));
+    const side = sides.has("l") ? "r" : sides.has("r") ? "l" : sides.has("t") ? "b" : "t";
+    at.set(x.id, { side, along: (side === "l" || side === "r" ? H.h : H.w) / 2, level: 0 });
+  }
   walk(true); walk(false);
   for (const x of p.parts) if (!at.has(x.id)) at.set(x.id, { side: "b", along: H.w / 2, level: 3 });
 
@@ -195,6 +202,7 @@ Give the text as one JSON code block:
 - "parts": every name is unique. "type" is one from the table below. "value" (size, colour, model, number of LEDs) and "task" (what the part does) are optional.
 - A part that is not in the table: \`"type": "custom"\` and \`"pins": ["VCC", "GND", "OUT"]\` with the texts printed on the part, at most 12 characters each. Use the exact model as the name.
 - "connections": each inner list is one electrical point. All pins in it are joined to each other. Write a pin as \`part name: pin name\`, with a pin name from the table. \`GND_2\` is the second pin marked GND.
+- Always consider a solution without a board too, for example a switch, a magnetic (reed) switch with a MOSFET, or a sensor module that switches the load by itself. If it does the job, tell the user, and leave out the board and "code". Suggest a board when the device needs timing, logic or something else that simple parts cannot do.
 - Use a breadboard or an I2C hub only when the user asks for one or when it makes the real wiring clearly easier. They join their pins of the same name inside: do not write that as a connection.
 - Include everything that the real circuit needs, for example series resistors, a common ground and a separate power supply for motors and LED strips.
 - Resistors: use the values that the user has when they fit: ${RESISTORS.flatMap(g => g[1]).join("; ")}. Write the value in this form. A value without a power is 1/4 W.
@@ -206,7 +214,7 @@ Give the text as one JSON code block:
 
 The app runs the code on the screen with the wiring of the plan: LEDs light up, the user presses the buttons, and a timeline shows which line is running. The simulator understands:
 
-- one board of the table below, but not a "custom" one
+- one board of the table below, but not a "custom" one; a circuit without a board also works when the plan has no code and has a power source
 - functions, arrays, \`struct\`, \`enum\`, \`String\`, char arrays, references, \`#define\` and \`#if\`
 - Arduino's functions for pins, time, random numbers, mathematics, \`Serial\`, \`tone\`, \`pulseIn\` and \`attachInterrupt\`
 - the libraries Servo, ESP32Servo, Adafruit_NeoPixel, FastLED (common functions), LiquidCrystal, LiquidCrystal_I2C, DHT, OneWire with DallasTemperature, NewPing, TM1637Display, TM1637TinyDisplay and TM1637TinyDisplay6, LedControl (MAX7219), SevSeg, Keypad, IRremote (receiver, and IrSender.sendNEC), Stepper and AccelStepper (28BYJ-48 with a ULN2003; AccelStepper also with a STEP and DIR driver), RTClib (DS3231), Ds1302 (by Rafa Couto), MFRC522 (reads only the UID) and SD (the files disappear when the simulation ends)

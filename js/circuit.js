@@ -15,6 +15,10 @@ export function ledCount(text, other = 10) {
   const m = dense && long ? number(long[1]) * dense[1] : (s.match(/(\d+)\s*(?:led|kpl|pikse|kolme)/i) || s.match(/(\d+)/))?.[1];
   return Math.min(600, Math.max(1, Math.round(Number(m) || other)));
 }
+export function stripAmps(text) { // "24 W", or "14,4 W/m, 2 m"
+  const s = String(text || ""), w = s.match(/(\d+(?:[.,]\d+)?)\s*W/i), m = /W\s*\/\s*m/i.test(s) && s.match(/(\d+(?:[.,]\d+)?)\s*m\b/i);
+  return Math.max(0.02, (w ? number(w[1]) : 12) * (m ? number(m[1]) : 1) / 12);
+}
 const FIXED = { ws2812panel: 256, ws2812disc: 7 };
 export const countOf = x => FIXED[x.type] || ledCount(x.value); // how many LEDs a strip or a panel has
 const COLORS = [[/vihre|green/i, "#2fd65a", 2.1], [/sini|blue/i, "#3d7bff", 3], [/kelta|yellow/i, "#ffd21f", 2], [/valko|white/i, "#ffffff", 3], [/orans|orange/i, "#ff8a1f", 2], [/viole|purple|uv/i, "#a64dff", 3.1]];
@@ -104,6 +108,7 @@ const PARTS = {
   ledflash: { els: ({ n }) => [D(n("A"), n("K"), 2.2, 12, "led")] },
   rgbslow: { els: ({ n }) => [D(n("+"), n("-"), 2.5, 600, "led")] },
   filament: { els: ({ n }) => [D(n("+"), n("-"), 2.7, 3, "led")] },
+  strip12: { els: ({ n, x }) => [D(n("+"), n("-"), 8, 4 / stripAmps(x.value), "led")] },
   cctstrip: { els: ({ n }) => ["WW", "CW"].map(p => D(n("12V"), n(p), 8, 2, p)) },
   trafficlight: lamps([["R", 1.9], ["Y", 2], ["G", 2.1]]), railsignal: lamps([["G", 2.1], ["R", 1.9]]),
   lcd2004: display,
@@ -203,6 +208,8 @@ export const CONTROLS = {
 export const PRESS = { button: "Paina", joystick: "Paina", ttp223: "Paina", ky004: "Paina", ky002: "Täräytä", ky031: "Koputa", ky036: "Kosketa" };
 export const isSwitch = x => CONTROLS[x.type]?.[0][3] === 1 && x.type !== "pir"; // a tap on the drawing turns it
 
+const SOURCES = new Set(["battery", "aa6", "makita"]);
+
 export class Circuit {
   constructor(p) {
     const up = new Map(), key = (x, pin) => x + "\n" + pin, find = k => { if (!up.has(k)) up.set(k, k); while (up.get(k) !== k) k = up.get(k); return k; }, join = (a, b) => up.set(find(a), find(b));
@@ -219,7 +226,9 @@ export class Circuit {
     this.board = this.boards[0];
     const index = new Map(), node = (x, pin) => { const k = find(key(x.id, pin)); if (!index.has(k)) index.set(k, index.size); return index.get(k); };
     this.node = node;
-    this.ground = this.board ? node(this.board, "GND") : 0;
+    const source = p.parts.find(x => SOURCES.has(x.type));
+    this.powered = !!(this.board || source);
+    this.ground = this.board ? node(this.board, "GND") : source ? node(source, "-") : 0; // without a board, voltages are counted from the minus of a power source
     this.parts = p.parts.filter(x => !defOf(x).bus && !defOf(x).grid && !defOf(x).board).map(x => {
       const kind = PARTS[x.type], s = Object.fromEntries((CONTROLS[x.type] || []).map(c => [c[0], c[4]]));
       const o = { x, kind, s, m: {}, n: pin => node(x, pin), v: pin => this.volt[node(x, pin)] || 0, wired: pin => wired.has(key(x.id, pin)) };

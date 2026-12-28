@@ -1,7 +1,7 @@
 // sim.js - runs a project's code against its circuit. The object is "$" in the code that cpp.js makes: its methods are Arduino's
 // functions. Time is counted in microseconds of the simulated board. Nothing here touches the page; simview.js draws the result.
 import { compile, CodeError } from "./cpp.js";
-import { Circuit, CONTROLS, PRESS, countOf, isStrip } from "./circuit.js";
+import { Circuit, CONTROLS, PRESS, countOf, isStrip, stripAmps } from "./circuit.js";
 import { gpioOf } from "./describe.js";
 import { partNames } from "./tags.js";
 import { KEYS } from "./parts.js";
@@ -20,6 +20,7 @@ const spi = (MOSI, MISO, SCK, SS) => ({ MOSI, MISO, SCK, SS });
 const AVR = { spi: spi(11, 12, 13, 10), int: 2, volts: 5, adc: 1023, pwm: [3, 5, 6, 9, 10, 11], sda: 18, scl: 19, led: 13, constants: { ...BASIC, ...spi(11, 12, 13, 10), ...names("A", 8, 14), LED_BUILTIN: 13, SDA: 18, SCL: 19 }, defines: ["ARDUINO", "__AVR__", "ARDUINO_ARCH_AVR", "__AVR_ATmega328P__"] };
 const ESP32 = { spi: spi(23, 19, 18, 5), int: 4, volts: 3.3, adc: 4095, sda: 21, scl: 22, constants: { ...BASIC, ...spi(23, 19, 18, 5), A0: 36, A3: 39, A4: 32, A5: 33, A6: 34, A7: 35, SDA: 21, SCL: 22 }, defines: ["ARDUINO", "ESP32", "ARDUINO_ARCH_ESP32"] };
 const DEVKIT = { ...ESP32, led: 2, constants: { ...ESP32.constants, LED_BUILTIN: 2 } };
+const NO_BOARD = { volts: 5, adc: 1023, spi: {} };
 const BOARDS = {
   uno: AVR, nano: AVR, nanoterm: AVR, cncshield: AVR, esp32: DEVKIT, esp32term: DEVKIT, esp32dev: ESP32,
   d1mini: { spi: spi(13, 12, 14, 15), int: 4, volts: 3.3, adc: 1023, sda: 4, scl: 5, led: 2, constants: { ...BASIC, ...spi(13, 12, 14, 15), A0: 17, D0: 16, D1: 5, D2: 4, D3: 0, D4: 2, D5: 14, D6: 12, D7: 13, D8: 15, LED_BUILTIN: 2, SDA: 4, SCL: 5 }, defines: ["ARDUINO", "ESP8266", "ARDUINO_ARCH_ESP8266"] }
@@ -483,8 +484,8 @@ export class Sim {
   constructor(p, onLog) {
     this.c = new Circuit(p);
     this.names = partNames(p);
-    this.b = BOARDS[this.c.board?.type];
-    if (!this.b) throw new CodeError("Lisää ensin kehityslevy, esimerkiksi Arduino Uno.");
+    this.b = this.c.board ? BOARDS[this.c.board.type] : NO_BOARD;
+    if (!this.c.board && p.code?.trim()) throw new CodeError("Koodi tarvitsee kehityslevyn, esimerkiksi Arduino Unon. Lisää levy, tai poista koodi, jos laite toimii ilman Arduinoa.");
     if (this.c.boards.length > 1) throw new CodeError("Simulaattori osaa ajaa vain yhden kehityslevyn koodin. Tässä projektissa levyjä on useampi.");
     this.say = onLog;
     this.t = 0; this.stop = 0; this.wake = 0; this.now = 0; this.lo = Infinity; this.hi = 0;
@@ -496,7 +497,8 @@ export class Sim {
     this.scan = this.c.parts.some(o => SCANNED.has(o.x.type)); // these are read as a series of states, see phases()
     this.states = new Map(); this.solved = new Map(); this.since = 0;
     this.findSteppers(); this.findCoils();
-    this.main = this.run(compile(p.code || "", this.b, LIBS, FNS, OBJECTS, HEADERS));
+    this.main = this.c.board ? this.run(compile(p.code || "", this.b, LIBS, FNS, OBJECTS, HEADERS)) : this.rest();
+    if (!this.c.powered) this.warn("source", "Kytkennässä ei ole virtalähdettä. Lisää esimerkiksi osa \"Virtalähde / akku\".");
     for (const o of this.c.parts) if (o.x.type === "tb6612" && o.wired("VM") && !o.wired("STBY")) this.warn("stby" + o.x.id, `"${this.names.get(o.x.id)}": kytke STBY-pinni VCC:hen, muuten moottorit eivät pyöri.`);
     for (const o of this.c.unknown) this.warn("part" + o.x.id, `Osaa "${this.names.get(o.x.id)}" ei voi vielä simuloida.`);
     for (const o of this.c.parts) if ("IN+ OUT+".split(" ").every(q => o.x.type !== "buck24" && !/^pwm/.test(o.x.type) && o.wired(q)) && !/\d/.test(o.x.value)) this.warn("set" + o.x.id, `"${this.names.get(o.x.id)}": lähtöjännitettä ei ole kirjoitettu osan arvoon, joten simulaattori käyttää 5 V.`);
@@ -512,6 +514,7 @@ export class Sim {
     yield* f.setup();
     for (;;) { const s = this.t; yield* f.loop(); this.idle = true; yield* this.until(Math.max(this.t + 1, s + 250)); this.idle = false; } // an empty loop does not need the phone's whole processor
   }
+  *rest() { this.idle = true; for (;;) yield this.t + 1e5; } // a circuit without a board: only the time goes on
   *until(t) { while (this.t < t) yield t; }
 
   // runs the program until the simulated time is "target"; false = the device is too slow to keep up
@@ -848,6 +851,7 @@ export class Sim {
       else if (type === "ky034") show[id] = { glow: glow(i("led")), phase: i("led") > 0.0002 ? Math.floor(this.t / 6e5) % 7 : 0 };
       else if (type === "ledflash") { burn("led"); show[id] = { glow: glow(i("led")), phase: i("led") > 0.0002 ? Math.floor(this.t / 4e5) % 2 : 0 }; }
       else if (type === "rgbslow") show[id] = { glow: glow(i("led")), phase: i("led") > 0.0002 ? Math.floor(this.t / 2.5e5) % 24 : 0 };
+      else if (type === "strip12") show[id] = { glow: Math.round(Math.min(1, i("led") / stripAmps(o.x.value)) ** 0.45 * 50) / 50 };
       else if (type === "cctstrip") show[id] = { on: ["WW", "CW"].map(c => Math.round(Math.min(1, i(c) / 1.8) ** 0.45 * 50) / 50) };
       else if (type === "trafficlight" || type === "railsignal") { const l = type === "railsignal" ? ["G", "R"] : ["R", "Y", "G"]; l.forEach(c => burn(c)); show[id] = { on: l.map(c => glow(i(c))) }; }
       else if (type === "tm1637" || type === "tm1637x6") { if (o.s.regs && !o.m.on) this.warn("power" + id, `${name} ei saa virtaa. Kytke VCC ja GND.`); show[id] = { segs: o.m.on && o.s.light ? (type === "tm1637" ? o.s.regs.slice(0, 4) : [2, 1, 0, 5, 4, 3].map(k => o.s.regs[k])) : [] }; }
@@ -874,7 +878,7 @@ export class Sim {
       }
     }
     const led = this.pins.get(this.b.led);
-    show[this.c.board.id] = { board: led?.mode === 1 ? glowOf(this.c.board.type === "d1mini" ? 1 - led.share : led.share) : 0 };
+    if (this.c.board) show[this.c.board.id] = { board: led?.mode === 1 ? glowOf(this.c.board.type === "d1mini" ? 1 - led.share : led.share) : 0 };
     for (const [k, a] of peak) {
       if (k.startsWith("pin:") && a > 0.042) this.warn(k, `Pinnistä ${this.label(Number(k.slice(4)))} kulkee ${Math.round(a * 1000)} mA. Levyn pinni kestää enintään 40 mA.`);
       if (/^board:|:supply$/.test(k) && a > 8) this.warn("short", "Kytkennässä on oikosulku: plus ja maa ovat suoraan yhteydessä.");

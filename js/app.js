@@ -148,9 +148,10 @@ $("undo").onclick = undoStep; $("redo").onclick = redoStep;
 $("zin").onclick = () => zoomMiddle(1.25); $("zout").onclick = () => zoomMiddle(0.8); $("zfit").onclick = fit;
 
 // ---- code ----
+const hasBoard = p => p.parts.some(x => defOf(x).board);
 function drawCode(p) {
   const code = p?.code || "", box = $("codeText"), n = code.trim() ? code.trimEnd().split("\n").length : 0;
-  $("codeState").textContent = n ? `${n} riviä.` : "Projektissa ei ole vielä koodia. Pyydä Claudea kirjoittamaan se tai liitä se itse.";
+  $("codeState").textContent = n ? `${n} riviä.` : p?.parts.length && !hasBoard(p) ? "Kytkentä ilman kehityslevyä ei tarvitse koodia. Voit simuloida sen heti." : "Projektissa ei ole vielä koodia. Pyydä Claudea kirjoittamaan se tai liitä se itse.";
   $("codeOpen").textContent = n ? "Avaa koodi" : "Lisää koodi";
   if (box.value !== code && box !== document.activeElement) box.value = code;
 }
@@ -167,7 +168,9 @@ $("codeText").addEventListener("input", () => { const p = current(); if (p) { p.
 $("codeOpen").onclick = () => openCode();
 $("codeCopy").onclick = async () => { try { await navigator.clipboard.writeText($("codeText").value); $("codeInfo").textContent = "Koodi kopioitu."; } catch (e) { $("codeInfo").textContent = "Kopiointi ei onnistunut: " + e.message; } $("codeInfo").classList.remove("bad"); };
 function simulate() {
-  if (!current()?.code?.trim()) return openCode("Projektissa ei ole vielä koodia. Pyydä Claudea kirjoittamaan se tai liitä se tähän.");
+  const p = current(), code = p?.code?.trim();
+  if (!code && !p?.parts.length) return toast("Lisää ensin osia.");
+  if (!code && hasBoard(p)) return openCode("Projektissa ei ole vielä koodia. Pyydä Claudea kirjoittamaan se tai liitä se tähän.");
   sheet(null); stopWriting(); toast("");
   try { startSim(); $("codeDlg").close(); } catch (e) { openCode(e.message, e.line, true); }
 }
