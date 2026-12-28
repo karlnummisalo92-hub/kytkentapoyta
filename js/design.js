@@ -1,6 +1,6 @@
 // design.js - a plan that an AI model wrote as text: reads it, checks it and places its parts.
 // The text format is explained to the AI in DESIGN_MD at the end of this file.
-import { LIBRARY, defOf, pinOf, pinKind } from "./parts.js";
+import { LIBRARY, RESISTORS, defOf, pinOf, pinKind } from "./parts.js";
 import { infoOf, meaningOf } from "./describe.js";
 import { flat, partNames } from "./tags.js";
 import { newId } from "./store.js";
@@ -197,6 +197,7 @@ Give the text as one JSON code block:
 - "connections": each inner list is one electrical point. All pins in it are joined to each other. Write a pin as \`part name: pin name\`, with a pin name from the table. \`GND_2\` is the second pin marked GND.
 - Use a breadboard or an I2C hub only when the user asks for one or when it makes the real wiring clearly easier. They join their pins of the same name inside: do not write that as a connection.
 - Include everything that the real circuit needs, for example series resistors, a common ground and a separate power supply for motors and LED strips.
+- Resistors: use the values that the user has when they fit: ${RESISTORS.flatMap(g => g[1]).join("; ")}. Write the value in this form. A value without a power is 1/4 W.
 - "code": the Arduino code of the project as one JSON string, with \`\\n\` for a line break. Optional: without it, the code that is in the app stays as it is. Send new code whenever a changed plan needs it.
 - Do not give positions. The app places the parts.
 

@@ -101,6 +101,17 @@ const CATHODE = { value: "yhteinen katodi" };
 
 export const discAt = [[65, 56], ...[0, 1, 2, 3, 4, 5].map(i => [65 + 32 * Math.sin(i * Math.PI / 3), 56 - 32 * Math.cos(i * Math.PI / 3)].map(Math.round))]; // the LEDs of the disc: the middle one is number 0
 
+// the resistors that the user has, for the menu of a resistor: a kit of 75 values (1/4 W), and some values of 1 W
+export const RESISTORS = [
+  ["1–82 Ω", "Ω", "1 2,2 4,7 5,6 7,5 8,2 10 15 22 27 33 39 47 56 68 75 82"],
+  ["100–820 Ω", "Ω", "100 120 150 180 200 220 270 330 390 470 510 680 820"],
+  ["1–8,2 kΩ", "kΩ", "1 1,5 2 2,2 3 3,3 3,9 4,7 5,1 5,6 6,8 7,5 8,2"],
+  ["10–82 kΩ", "kΩ", "10 15 20 22 33 39 47 51 56 68 75 82"],
+  ["100–750 kΩ", "kΩ", "100 120 150 180 200 220 300 330 470 510 560 680 750"],
+  ["1–10 MΩ", "MΩ", "1 1,5 2 3,3 4,7 5,6 10"],
+  ["Tehoa kestävät, 1 W", "kΩ 1 W", "1 1,5 2 2,7 5,1 7,5"]
+].map(([name, unit, list]) => [name, list.split(" ").map(v => `${v} ${unit}`)]);
+
 export const LIBRARY = {
   uno: part("Arduino Uno", BOARD, 420, 240, TEAL, {
     t: "SCL SDA AREF GND 13 12 11 10 9 8 . 7 6 5 4 3 2 1 0", t0: 40,

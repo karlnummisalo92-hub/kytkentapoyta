@@ -1,6 +1,7 @@
 // app.js - everything around the drawing surface: part list, project panel, project menu, folder and sync status.
 import { store, current, list, create, createStarter, isStarter, remove, setCurrent, touch, save, onChange } from "./store.js";
-import { LIBRARY, CATEGORIES, defOf, pinOf } from "./parts.js";
+import { LIBRARY, CATEGORIES, RESISTORS, defOf, pinOf } from "./parts.js";
+import { ohms } from "./circuit.js";
 import { esc, partSvg, render, fit, commit, autoColor, addPart, select, sel, onSelect, removeSelected, setWireColor, undoStep, redoStep, canUndo, canRedo, zoomMiddle, COLORS } from "./editor.js";
 import { initFolder, chooseFolder, resumeFolder, folderChanged, folderStatus, onFolder, onDesign } from "./folder.js";
 import { readDesign, build, DESIGN_MD } from "./design.js";
@@ -76,6 +77,12 @@ document.querySelectorAll("[data-close]").forEach(b => { b.onclick = () => sheet
 // ---- project panel ----
 const pinName = (p, e) => { const x = p.parts.find(q => q.id === e.p); return x ? `${x.label} · ${pinOf(x, e.pin)?.label || e.pin}` : ""; };
 
+const OTHER = "…", valueField = x => `<input data-f="value" value="${esc(x.value)}" maxlength="80" placeholder="esim. ${esc(defOf(x).value || "piirin merkinnät")}">`;
+// the resistors that the user has; another value stays as the first choice
+function resistorMenu(value) {
+  const now = ohms(value, 0), all = RESISTORS.flatMap(g => g[1]), kit = value && (all.find(v => v === value) || !/W/i.test(value) && all.find(v => ohms(v, 0) === now));
+  return `<select data-f="value">${kit ? "" : `<option value="${esc(value)}" selected>${esc(value || "Valitse arvo")}</option>`}${RESISTORS.map(([name, list]) => `<optgroup label="${name}">${list.map(v => `<option${v === kit ? " selected" : ""}>${v}</option>`).join("")}</optgroup>`).join("")}<option value="${OTHER}">Muu arvo…</option></select>`;
+}
 function drawSelection() {
   const p = current(), box = $("selected");
   if (!p || !sel.kind) { box.innerHTML = ""; $("selbar").hidden = true; return; }
@@ -85,16 +92,23 @@ function drawSelection() {
     $("selname").textContent = x.label;
     box.innerHTML = `<h2>Valittu osa</h2><p class="muted">${esc(x.type === "custom" ? "Oma komponentti" : defOf(x).name)}</p>
       <label>Nimi<input data-f="label" value="${esc(x.label)}" maxlength="60"></label>
-      <label>Arvo tai malli<input data-f="value" value="${esc(x.value)}" maxlength="80" placeholder="esim. ${esc(defOf(x).value || "piirin merkinnät")}"></label>
+      <label>${x.type === "resistor" ? "Arvo" : "Arvo tai malli"}${x.type === "resistor" && resistorMenu(x.value) || valueField(x)}</label>
       <label>Mitä tämä osa tekee<textarea data-f="note" rows="3" maxlength="1000" placeholder="esim. syttyy, kun ovi on auki">${esc(x.note)}</textarea></label>`;
-    box.querySelectorAll("[data-f]").forEach(i => i.addEventListener("input", () => {
+    const edit = i => i.addEventListener("input", () => {
+      if (i.value === OTHER) { // the value is not in the menu: write it
+        i.insertAdjacentHTML("afterend", valueField({ ...x, value: "" }));
+        const field = i.nextElementSibling;
+        i.remove(); edit(field); field.focus();
+        return;
+      }
       const live = current()?.parts.find(q => q.id === x.id);
       if (!live) return;
       const names = partNames(current());
       live[i.dataset.f] = i.dataset.f === "label" ? i.value.trim() || defOf(live).name : i.value;
       retag(current(), names); // the text uses the same name
       touch(current());
-    }));
+    });
+    box.querySelectorAll("[data-f]").forEach(edit);
   } else {
     const w = p.wires.find(q => q.id === sel.id);
     $("selname").textContent = "Johto";
